@@ -1,0 +1,131 @@
+plugins {
+    id 'net.minecraftforge.gradle' version '6.0.54'
+}
+
+group = 'dev.awake.epicfight'
+version = '0.21.1-alpha'
+
+java.toolchain.languageVersion = JavaLanguageVersion.of(17)
+
+if (providers.gradleProperty('gameTests').isPresent()) {
+    sourceSets.main.java.srcDir 'src/gameTest/java'
+    sourceSets.main.resources.srcDir 'src/gameTest/resources'
+    base.archivesName = 'epicfight_awake-gametest'
+}
+
+minecraft {
+    mappings channel: 'official', version: '1.20.1'
+    reobf = true
+
+    runs {
+        configureEach {
+            workingDirectory project.file('run')
+            args '--mixin.config', 'epicfight_awake.mixins.json'
+            property 'mixin.env.remapRefMap', 'true'
+            property 'mixin.env.refMapRemappingFile', layout.buildDirectory.file('createSrgToMcp/output.srg').get().asFile.absolutePath
+            mods { epicfight_awake { source sourceSets.main } }
+        }
+        client {}
+        server { args '--nogui' }
+        gameTestServer {
+            workingDirectory project.file('run/game-test')
+            property 'forge.enabledGameTestNamespaces', 'epicfight_awake'
+            if (providers.gradleProperty('gameTests').isPresent()) {
+                args '--mixin.config', 'awake_collision_test.mixins.json'
+            }
+        }
+    }
+}
+
+tasks.matching { it.name in ['runClient', 'runServer', 'runGameTestServer'] }.configureEach {
+    dependsOn 'createSrgToMcp'
+}
+
+repositories {
+    mavenCentral()
+    exclusiveContent {
+        forRepository { maven { url = 'https://api.modrinth.com/maven' } }
+        forRepositories(fg.repository)
+        filter { includeGroup 'maven.modrinth' }
+    }
+}
+
+dependencies {
+    minecraft 'net.minecraftforge:forge:1.20.1-47.4.28'
+    implementation fg.deobf('maven.modrinth:epic-fight:KEBfkBat')
+
+    testImplementation 'org.junit.jupiter:junit-jupiter:5.10.2'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher:1.10.2'
+}
+
+tasks.named('test', Test) {
+    useJUnitPlatform()
+}
+
+tasks.register('kernelBenchmark', JavaExec) {
+    group = 'verification'
+    description = 'Compare isolated Epic Fight and Awake hot paths on Java 17.'
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'dev.awake.epicfight.KernelBenchmark'
+    javaLauncher = javaToolchains.launcherFor(java.toolchain)
+    dependsOn testClasses
+}
+
+tasks.register('bodyBenchmark', JavaExec) {
+    group = 'verification'
+    description = 'Time the stages of one skinned player-body draw without launching Minecraft.'
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'dev.awake.epicfight.client.BodyStageBenchmark'
+    javaLauncher = javaToolchains.launcherFor(java.toolchain)
+    if (project.hasProperty('benchJvm')) jvmArgs(project.property('benchJvm').split(' '))
+    if (project.hasProperty('benchArgs')) args(project.property('benchArgs').split(' '))
+    dependsOn testClasses
+}
+
+tasks.register('gpuSkinningBenchmark', JavaExec) {
+    group = 'verification'
+    description = 'Time an isolated hardware OpenGL skinning pipeline without launching Minecraft.'
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'dev.awake.epicfight.client.GpuSkinningBenchmark'
+    javaLauncher = javaToolchains.launcherFor(java.toolchain)
+    dependsOn testClasses
+}
+
+if (providers.gradleProperty('benchmarkHarness').isPresent() && !providers.gradleProperty('gameTests').isPresent()) {
+    tasks.register('portableBenchmarks', Zip) {
+        group = 'verification'
+        dependsOn 'build', ':harness:build'
+        archiveFileName = "epicfight-awake-${project.version}-benchmarks.zip"
+        destinationDirectory = layout.buildDirectory
+        from('LICENSE', 'NOTICE')
+        from('benchmarks') {
+            include 'README.md', 'MULTIPLAYER.md', 'client_run.py', 'server_run.py', 'jfr_report.py', 'tick_samples.py', 'stats.py', 'process_metrics.ps1', 'power.py', 'compare.py', 'readiness.py'
+            into 'benchmarks'
+        }
+        from('benchmarks/harness/build/libs/awake-benchmark-probe.jar') { into 'benchmarks/harness/build/libs' }
+        from(tasks.named('jar')) { into 'build/libs' }
+        for (String key : ['baselineJar', 'comparisonJar']) {
+            if (project.hasProperty(key)) {
+                File control = project.file(project.property(key))
+                if (!control.isFile()) throw new GradleException("Missing ${key}: ${control}")
+                from(control) { into 'build/libs' }
+            }
+        }
+        duplicatesStrategy = DuplicatesStrategy.FAIL
+    }
+}
+
+tasks.named('processResources', ProcessResources) {
+    inputs.property 'version', project.version
+    filesMatching('META-INF/mods.toml') { expand(version: project.version) }
+}
+
+tasks.withType(AbstractArchiveTask).configureEach {
+    preserveFileTimestamps = false
+    reproducibleFileOrder = true
+}
+
+tasks.named('jar', Jar) {
+    from(['LICENSE', 'NOTICE']) { into 'META-INF' }
+    manifest.attributes('MixinConfigs': 'epicfight_awake.mixins.json')
+}

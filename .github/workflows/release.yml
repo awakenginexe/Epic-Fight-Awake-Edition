@@ -1,0 +1,66 @@
+name: Build and release
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Check version and build the Forge mod
+        run: |
+          set -euo pipefail
+          version=$(sed -n "s/^version = '\(.*\)'$/\1/p" build.gradle)
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[a-zA-Z0-9.-]+)?$ ]]
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            [[ "$GITHUB_REF_NAME" == "v$version" ]] || { echo "Tag must match v$version"; exit 1; }
+          fi
+          bash gradlew --no-daemon clean build reobfJar
+          mkdir dist
+          jar="epicfight_awake-$version.jar"
+          cp "build/libs/$jar" dist/
+          cd dist
+          unzip -p "$jar" META-INF/mods.toml | python3 -c 'import sys, tomllib
+          mod = tomllib.loads(sys.stdin.read())["mods"][0]
+          if mod["modId"] != "epicfight_awake" or mod["version"] != sys.argv[1]:
+              sys.exit("Packaged mod ID or version mismatch")' "$version"
+          sha256sum "$jar" > SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: forge-mod
+          path: dist/
+          if-no-files-found: error
+  release:
+    needs: build
+    if: github.ref_type == 'tag' && startsWith(github.ref_name, 'v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: forge-mod
+          path: dist
+      - name: Release the mod and checksums
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          args=()
+          if [[ "$GITHUB_REF_NAME" == *-* ]]; then args+=(--prerelease); fi
+          gh release create "$GITHUB_REF_NAME" dist/*.jar dist/SHA256SUMS \
+            --repo "$GITHUB_REPOSITORY" --verify-tag --title "Epic Fight: Awake Edition $GITHUB_REF_NAME" \
+            --notes "Requires Minecraft 1.20.1, Forge 47.4.x and Epic Fight 20.14.17." "${args[@]}"

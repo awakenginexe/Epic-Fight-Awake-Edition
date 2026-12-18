@@ -1,0 +1,18 @@
+modLoader = "javafml"
+loaderVersion = "[47,48)"
+license = "GPL-3.0-or-later"
+
+[[mods]]
+modId = "awake_benchmark"
+version = "0.4.1"
+displayName = "Awake Benchmark Probe"
+displayTest = "IGNORE_ALL_VERSION"
+authors = "Awake's Team"
+description = "Standalone development probe for automated Minecraft benchmarks."
+
+[[dependencies.awake_benchmark]]
+modId = "minecraft"
+mandatory = true
+versionRange = "[1.20.1]"
+ordering = "NONE"
+side = "BOTH"

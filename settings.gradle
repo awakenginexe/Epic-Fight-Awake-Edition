@@ -1,0 +1,13 @@
+pluginManagement {
+    repositories {
+        maven { url = 'https://maven.minecraftforge.net/' }
+        gradlePluginPortal()
+    }
+}
+
+rootProject.name = 'epicfight_awake'
+
+if (providers.gradleProperty('benchmarkHarness').isPresent()) {
+    include 'harness'
+    project(':harness').projectDir = file('benchmarks/harness')
+}

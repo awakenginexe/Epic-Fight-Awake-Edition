@@ -1,0 +1,39 @@
+plugins {
+    id 'net.minecraftforge.gradle'
+}
+
+group = 'dev.awake.benchmark'
+version = '0.4.1'
+java.toolchain.languageVersion = JavaLanguageVersion.of(17)
+
+minecraft {
+    mappings channel: 'official', version: '1.20.1'
+    reobf = true
+
+    runs {
+        client {
+            workingDirectory rootProject.file('.local/probe-dev')
+            args '--width', '960', '--height', '540'
+            if (providers.gradleProperty('probeData').isPresent()) {
+                property 'awakebench.dir', rootProject.file(providers.gradleProperty('probeData').get()).absolutePath
+            }
+            mods { awake_benchmark { source sourceSets.main } }
+        }
+    }
+}
+
+dependencies {
+    minecraft 'net.minecraftforge:forge:1.20.1-47.4.28'
+    testImplementation 'org.junit.jupiter:junit-jupiter:5.10.2'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher:1.10.2'
+}
+
+tasks.named('test', Test) { useJUnitPlatform() }
+
+tasks.named('jar', Jar) {
+    manifest.attributes('MixinConfigs': 'awake_benchmark.mixins.json')
+    archiveFileName = 'awake-benchmark-probe.jar'
+    preserveFileTimestamps = false
+    reproducibleFileOrder = true
+    from(rootProject.file('LICENSE')) { into 'META-INF' }
+}

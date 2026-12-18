@@ -1,0 +1,14 @@
+.gradle/
+.idea/
+.local/
+build/
+run/
+logs/
+*.jfr
+hs_err_pid*.log
+__pycache__/
+/config/epicfight_awake.properties
+
+*.log
+*.hprof
+/benchmarks/*.json

@@ -1,0 +1,84 @@
+{
+  "mappings": {
+    "dev/awake/epicfight/mixin/client/BufferBuilderAccessMixin": {
+      "format": "f_85658_:Lcom/mojang/blaze3d/vertex/VertexFormat;",
+      "mode": "f_85657_:Lcom/mojang/blaze3d/vertex/VertexFormat$Mode;",
+      "buffer": "f_85648_:Ljava/nio/ByteBuffer;",
+      "vertices": "f_85654_:I",
+      "nextElementByte": "f_85652_:I",
+      "renderedBufferPointer": "f_231157_:I"
+    },
+    "dev/awake/epicfight/mixin/client/RenderedBufferAccessMixin": {
+      "this$0": "f_231188_:Lcom/mojang/blaze3d/vertex/BufferBuilder;",
+      "pointer": "f_231189_:I"
+    },
+    "dev/awake/epicfight/mixin/client/TriangleSortingMixin": {
+      "buffer": "f_85648_:Ljava/nio/ByteBuffer;",
+      "nextElementByte": "f_85652_:I",
+      "vertices": "f_85654_:I",
+      "format": "f_85658_:Lcom/mojang/blaze3d/vertex/VertexFormat;",
+      "mode": "f_85657_:Lcom/mojang/blaze3d/vertex/VertexFormat$Mode;",
+      "renderedBufferPointer": "f_231157_:I",
+      "sortingPoints": "f_166766_:[Lorg/joml/Vector3f;",
+      "sorting": "f_276463_:Lcom/mojang/blaze3d/vertex/VertexSorting;",
+      "indexOnly": "f_166762_:Z"
+    },
+    "dev/awake/epicfight/mixin/client/IndexedTriangleBufferMixin": {
+      "buffer": "f_85648_:Ljava/nio/ByteBuffer;",
+      "nextElementByte": "f_85652_:I",
+      "vertices": "f_85654_:I",
+      "format": "f_85658_:Lcom/mojang/blaze3d/vertex/VertexFormat;",
+      "renderedBufferPointer": "f_231157_:I",
+      "sorting": "f_276463_:Lcom/mojang/blaze3d/vertex/VertexSorting;",
+      "sortingPoints": "f_166766_:[Lorg/joml/Vector3f;",
+      "indexOnly": "f_166762_:Z",
+      "ensureCapacity": "m_85722_(I)V"
+    },
+    "dev/awake/epicfight/mixin/client/SamplerLocationMixin": {
+      "samplerNames": "f_173329_:Ljava/util/List;",
+      "samplerLocations": "f_173330_:Ljava/util/List;"
+    }
+  },
+  "data": {
+    "searge": {
+      "dev/awake/epicfight/mixin/client/BufferBuilderAccessMixin": {
+        "format": "f_85658_:Lcom/mojang/blaze3d/vertex/VertexFormat;",
+        "mode": "f_85657_:Lcom/mojang/blaze3d/vertex/VertexFormat$Mode;",
+        "buffer": "f_85648_:Ljava/nio/ByteBuffer;",
+        "vertices": "f_85654_:I",
+        "nextElementByte": "f_85652_:I",
+        "renderedBufferPointer": "f_231157_:I"
+      },
+      "dev/awake/epicfight/mixin/client/RenderedBufferAccessMixin": {
+        "this$0": "f_231188_:Lcom/mojang/blaze3d/vertex/BufferBuilder;",
+        "pointer": "f_231189_:I"
+      },
+      "dev/awake/epicfight/mixin/client/TriangleSortingMixin": {
+        "buffer": "f_85648_:Ljava/nio/ByteBuffer;",
+        "nextElementByte": "f_85652_:I",
+        "vertices": "f_85654_:I",
+        "format": "f_85658_:Lcom/mojang/blaze3d/vertex/VertexFormat;",
+        "mode": "f_85657_:Lcom/mojang/blaze3d/vertex/VertexFormat$Mode;",
+        "renderedBufferPointer": "f_231157_:I",
+        "sortingPoints": "f_166766_:[Lorg/joml/Vector3f;",
+        "sorting": "f_276463_:Lcom/mojang/blaze3d/vertex/VertexSorting;",
+        "indexOnly": "f_166762_:Z"
+      },
+      "dev/awake/epicfight/mixin/client/IndexedTriangleBufferMixin": {
+        "buffer": "f_85648_:Ljava/nio/ByteBuffer;",
+        "nextElementByte": "f_85652_:I",
+        "vertices": "f_85654_:I",
+        "format": "f_85658_:Lcom/mojang/blaze3d/vertex/VertexFormat;",
+        "renderedBufferPointer": "f_231157_:I",
+        "sorting": "f_276463_:Lcom/mojang/blaze3d/vertex/VertexSorting;",
+        "sortingPoints": "f_166766_:[Lorg/joml/Vector3f;",
+        "indexOnly": "f_166762_:Z",
+        "ensureCapacity": "m_85722_(I)V"
+      },
+      "dev/awake/epicfight/mixin/client/SamplerLocationMixin": {
+        "samplerNames": "f_173329_:Ljava/util/List;",
+        "samplerLocations": "f_173330_:Ljava/util/List;"
+      }
+    }
+  }
+}

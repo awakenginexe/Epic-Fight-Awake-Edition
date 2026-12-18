@@ -1,0 +1,35 @@
+modLoader = "javafml"
+loaderVersion = "[47,48)"
+license = "GPL-3.0-or-later"
+issueTrackerURL = "https://github.com/awakenginexe/Epic-Fight-Awake-Edition/issues"
+
+[[mods]]
+modId = "epicfight_awake"
+version = "${version}"
+displayName = "Epic Fight: Awake Edition"
+displayURL = "https://github.com/awakenginexe/Epic-Fight-Awake-Edition"
+displayTest = "IGNORE_ALL_VERSION"
+authors = "Awake's Team"
+credits = "Epic Fight by Yesman and Antikythera Studios"
+description = "Unofficial performance addon for Epic Fight on Forge 1.20.1."
+
+[[dependencies.epicfight_awake]]
+modId = "forge"
+mandatory = true
+versionRange = "[47.4.0,48)"
+ordering = "NONE"
+side = "BOTH"
+
+[[dependencies.epicfight_awake]]
+modId = "minecraft"
+mandatory = true
+versionRange = "[1.20.1]"
+ordering = "NONE"
+side = "BOTH"
+
+[[dependencies.epicfight_awake]]
+modId = "epicfight"
+mandatory = true
+versionRange = "[20.14.17]"
+ordering = "AFTER"
+side = "BOTH"

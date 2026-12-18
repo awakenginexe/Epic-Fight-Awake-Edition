@@ -1,0 +1,33 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "compatibilityLevel": "JAVA_17",
+  "package": "dev.awake.benchmark.mixin",
+  "plugin": "dev.awake.benchmark.mixin.ProbeMixins",
+  "client": [
+    "BodySubmissionMixin",
+    "MinecraftProbe",
+    "ClientLevelProbe",
+    "GameRendererProbe",
+    "LevelRendererProbe",
+    "EntityRenderDispatcherProbe",
+    "EntityRendererProbe",
+    "ParticleEngineProbe",
+    "WindowProbe",
+    "PatchedLivingEntityRendererProbe",
+    "PatchedLayerProbe",
+    "PatchedEntityRendererProbe",
+    "SkinKernelProbe",
+    "BulkVerticesProbe",
+    "TriangleOrderProbe",
+    "RenderOriginalModelLayerProbe",
+    "WearableItemLayerProbe",
+    "PatchedItemInHandLayerProbe",
+    "FullyBufferedMultiBufferSourceProbe",
+    "BufferSegmentRendererProbe",
+    "VertexBufferProbe",
+    "ForgeHooksProbe",
+    "WeaponRegistryProbe"
+  ],
+  "injectors": { "defaultRequire": 1 }
+}
