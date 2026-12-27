@@ -3,7 +3,7 @@ plugins {
 }
 
 group = 'dev.awake.epicfight'
-version = '0.22.0-alpha'
+version = '0.22.1-alpha'
 
 java.toolchain.languageVersion = JavaLanguageVersion.of(17)
 

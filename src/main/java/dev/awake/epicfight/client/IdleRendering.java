@@ -233,6 +233,10 @@ public final class IdleRendering {
         return cachedMirrored == currentMirrored;
     }
 
+    static boolean eligibleAnimatorState(Object animator) {
+        return animator instanceof ClientAnimatorAccess access && eligibleAnimatorState(access.awake$isSwitchingHands());
+    }
+
     static boolean eligibleAnimatorState(boolean switchingHands) {
         return !switchingHands;
     }
@@ -273,7 +277,7 @@ public final class IdleRendering {
         if (state.inaction() || state.attacking()) return null;
 
         ClientAnimator animator = patch.getClientAnimator();
-        if (animator instanceof ClientAnimatorAccess access && !eligibleAnimatorState(access.awake$isSwitchingHands())) {
+        if (!eligibleAnimatorState(animator)) {
             return null;
         }
         if (animator.baseLayer.getNextAnimation() != null || player.isReversed()) return null;

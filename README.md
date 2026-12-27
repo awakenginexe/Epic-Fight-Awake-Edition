@@ -38,7 +38,7 @@ The Oculus 1.8.0 compatibility fix restores armor trim draw order. Some Travel O
 
 Use Java 17 and run `./gradlew clean build` on Linux or macOS, or `gradlew.bat clean build` on Windows. The mod JAR is in `build/libs/`.
 
-To release a version, update `version` in `build.gradle`, commit the change and push a matching tag such as `v0.22.0-alpha`. GitHub Actions builds and tests the mod, then attaches the JAR and SHA-256 checksum to a GitHub release. A version with a hyphen is marked as a pre-release.
+To release a version, update `version` in `build.gradle`, commit the change and push a matching tag such as `v0.22.1-alpha`. GitHub Actions builds and tests the mod, then attaches the JAR and SHA-256 checksum to a GitHub release. A version with a hyphen is marked as a pre-release.
 
 ## License
 

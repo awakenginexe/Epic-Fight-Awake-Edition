@@ -31,6 +31,10 @@ public final class ModelOverlaysFastPath {
         static final boolean VERIFIED = verify();
     }
 
+    private static final class DiscardSupport {
+        static final boolean VERIFIED = verifyDiscard();
+    }
+
     private ModelOverlaysFastPath() {}
 
     public static boolean canSkipProbe() {
@@ -38,7 +42,7 @@ public final class ModelOverlaysFastPath {
     }
 
     public static boolean canFastDiscard() {
-        return POOL_FREE != null && BUILDER_RESET != null;
+        return POOL_FREE != null && BUILDER_RESET != null && DiscardSupport.VERIFIED;
     }
 
     @SuppressWarnings("unchecked")
@@ -52,15 +56,21 @@ public final class ModelOverlaysFastPath {
         }
     }
 
-    public static boolean discardAndReset(BufferBuilder builder) {
-        if (BUILDER_RESET == null || builder == null) return false;
-        builder.discard();
+    public static boolean resetAndDiscard(BufferBuilder builder) {
+        return resetAndDiscard(builder, BUILDER_RESET);
+    }
+
+    static boolean resetAndDiscard(BufferBuilder builder, MethodHandle resetHandle) {
+        if (resetHandle == null || builder == null || builder.getClass() != BufferBuilder.class || !builder.building()) {
+            return false;
+        }
         try {
-            BUILDER_RESET.invokeExact(builder);
-            return true;
+            resetHandle.invokeExact(builder);
         } catch (Throwable unavailable) {
             return false;
         }
+        builder.discard();
+        return true;
     }
 
     private static MethodHandle bindPoolFree() {
@@ -87,6 +97,40 @@ public final class ModelOverlaysFastPath {
         }
         return TriangleCenter.stockBuilderHooks(bufferBuilderHooks)
                 || OculusSegmentSort.supportedBuilderHooks(hasVersion, bufferBuilderHooks);
+    }
+
+    static boolean supportedDiscardHooks(BiPredicate<String, String> hasVersion,
+                                         Set<String> overlaysHooks,
+                                         Set<String> recorderHooks,
+                                         Set<String> bufferBuilderHooks) {
+        if (!overlaysHooks.isEmpty() || !recorderHooks.isEmpty()) return false;
+        return TriangleCenter.stockBuilderHooks(bufferBuilderHooks)
+                || OculusSegmentSort.supportedBuilderHooks(hasVersion, bufferBuilderHooks);
+    }
+
+    private static boolean verifyDiscard() {
+        try {
+            ModList mods = ModList.get();
+            if (mods == null) return false;
+            Class<?> recorderClass = Class.forName("yesman.epicfight.client.renderer.ModelOverlays$Recorder",
+                    false, ModelOverlaysFastPath.class.getClassLoader());
+            Set<String> overlaysHooks = StockRenderTypes.foreignHooks(ModelOverlays.class);
+            Set<String> recorderHooks = StockRenderTypes.foreignHooks(recorderClass);
+            Set<String> bufferBuilderHooks = StockRenderTypes.foreignHooks(BufferBuilder.class);
+            boolean ok = supportedDiscardHooks(
+                    (id, ver) -> TranslucentBatch.version(mods, id, ver),
+                    overlaysHooks, recorderHooks, bufferBuilderHooks);
+            if (ok) {
+                AwakeConfig.LOGGER.info("ModelOverlays single-buffer fast discard enabled (verified hooks)");
+            } else {
+                AwakeConfig.LOGGER.info("Keeping stock ModelOverlays recorder finish for hooks: overlays={}, recorder={}, bufferBuilder={}",
+                        overlaysHooks, recorderHooks, bufferBuilderHooks);
+            }
+            return ok;
+        } catch (ClassNotFoundException | RuntimeException | LinkageError unavailable) {
+            AwakeConfig.LOGGER.warn("ModelOverlays fast discard verification unavailable", unavailable);
+            return false;
+        }
     }
 
     private static boolean verify() {

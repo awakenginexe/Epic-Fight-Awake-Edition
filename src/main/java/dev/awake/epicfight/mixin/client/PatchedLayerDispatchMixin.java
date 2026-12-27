@@ -28,6 +28,8 @@ import yesman.epicfight.client.renderer.patched.layer.SyncedModelLayer;
 import yesman.epicfight.world.capabilities.entitypatch.EntityDecorations;
 import yesman.epicfight.world.capabilities.entitypatch.LivingEntityPatch;
 
+import java.util.ArrayDeque;
+import java.util.Deque;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
@@ -40,9 +42,7 @@ abstract class PatchedLayerDispatchMixin {
     @Shadow @Final private static Map<Class<?>, Supplier<PatchedLayer<?, ?, ?, ?>>> CLAIMED;
     @Shadow protected abstract PatchedLayer<?, ?, ?, ?> handlerFor(Class<?> layerClass);
 
-    @Unique private List<? extends RenderLayer<?, ?>> awake$initLayers;
-    @Unique private List<? extends RenderLayer<?, ?>> awake$renderLayers;
-    @Unique private SyncedModelLayerFastPath.BatchFrame awake$prevBatch;
+    @Unique private static final Deque<List<? extends RenderLayer<?, ?>>> AWAKE_INIT_LAYERS = new ArrayDeque<>();
 
     @Inject(method = "initLayerLast", at = @At("HEAD"))
     private void awake$captureInitLayers(EntityRendererProvider.Context context, EntityType<?> entityType,
@@ -50,38 +50,43 @@ abstract class PatchedLayerDispatchMixin {
         Object raw = entityType == EntityType.PLAYER
                 ? context.getEntityRenderDispatcher().getSkinMap().get("default")
                 : context.getEntityRenderDispatcher().renderers.get(entityType);
-        awake$initLayers = raw instanceof LivingEntityRendererLayersAccessor accessor ? accessor.awake$layers() : null;
+        if (raw instanceof LivingEntityRendererLayersAccessor accessor) {
+            List<? extends RenderLayer<?, ?>> layers = accessor.awake$layers();
+            AWAKE_INIT_LAYERS.push(layers != null ? layers : List.of());
+        } else {
+            AWAKE_INIT_LAYERS.push(List.of());
+        }
     }
 
     @Inject(method = "initLayerLast", at = @At("RETURN"))
     private void awake$clearInitLayers(CallbackInfoReturnable<?> cir) {
-        awake$initLayers = null;
+        if (!AWAKE_INIT_LAYERS.isEmpty()) {
+            AWAKE_INIT_LAYERS.pop();
+        }
     }
 
     @Redirect(method = "initLayerLast", at = @At(value = "INVOKE",
             target = "Lyesman/epicfight/client/renderer/patched/entity/PatchedLivingEntityRenderer;handlerFor(Ljava/lang/Class;)Lyesman/epicfight/client/renderer/patched/layer/PatchedLayer;"))
     private PatchedLayer<?, ?, ?, ?> awake$isolateInitHandler(PatchedLivingEntityRenderer<?, ?, ?, ?, ?> self,
                                                               Class<?> layerClass) {
-        return awake$resolveLayer(layerClass, awake$initLayers);
+        List<? extends RenderLayer<?, ?>> layers = AWAKE_INIT_LAYERS.peek();
+        return awake$resolveLayer(layerClass, layers != null && layers.isEmpty() ? null : layers);
     }
 
     @Inject(method = "renderLayer", at = @At("HEAD"))
     private void awake$enterLayerBatch(LivingEntityRenderer<?, ?> renderer, LivingEntityPatch<?> patch,
                                        LivingEntity entity, OpenMatrix4f[] poses, MultiBufferSource buffer,
                                        PoseStack poseStack, int packedLight, float partialTicks, CallbackInfo ci) {
-        awake$renderLayers = ((LivingEntityRendererLayersAccessor) renderer).awake$layers();
         if (RenderSystem.isOnRenderThread()) {
-            awake$prevBatch = SyncedModelLayerFastPath.beginBatch(poseStack);
+            List<? extends RenderLayer<?, ?>> layers = ((LivingEntityRendererLayersAccessor) renderer).awake$layers();
+            SyncedModelLayerFastPath.beginBatch(poseStack, layers);
         }
     }
 
     @Inject(method = "renderLayer", at = @At("RETURN"))
     private void awake$leaveLayerBatch(CallbackInfo ci) {
-        awake$renderLayers = null;
         if (RenderSystem.isOnRenderThread()) {
-            SyncedModelLayerFastPath.BatchFrame prev = awake$prevBatch;
-            awake$prevBatch = null;
-            SyncedModelLayerFastPath.endBatch(prev);
+            SyncedModelLayerFastPath.endCurrentBatch();
         }
     }
 
@@ -96,7 +101,10 @@ abstract class PatchedLayerDispatchMixin {
             target = "Lyesman/epicfight/client/renderer/patched/entity/PatchedLivingEntityRenderer;handlerFor(Ljava/lang/Class;)Lyesman/epicfight/client/renderer/patched/layer/PatchedLayer;"))
     private PatchedLayer<?, ?, ?, ?> awake$isolateRenderHandler(PatchedLivingEntityRenderer<?, ?, ?, ?, ?> self,
                                                                 Class<?> layerClass) {
-        return awake$resolveLayer(layerClass, awake$renderLayers);
+        List<? extends RenderLayer<?, ?>> layers = RenderSystem.isOnRenderThread()
+                ? SyncedModelLayerFastPath.currentRenderLayers()
+                : null;
+        return awake$resolveLayer(layerClass, layers);
     }
 
     @SuppressWarnings({"rawtypes", "unchecked"})
@@ -107,10 +115,20 @@ abstract class PatchedLayerDispatchMixin {
                                                     PoseStack poseStack, MultiBufferSource buffer,
                                                     int packedLight, OpenMatrix4f[] poses,
                                                     float bob, float yRot, float xRot, float partialTicks) {
-        if (RenderSystem.isOnRenderThread() && handler.getClass() != SyncedModelLayer.class) {
+        boolean onRender = RenderSystem.isOnRenderThread();
+        SyncedModelLayerFastPath.BatchFrame owned = onRender ? SyncedModelLayerFastPath.currentBatch() : null;
+        if (onRender && handler.getClass() != SyncedModelLayer.class) {
             SyncedModelLayerFastPath.flushBatch(poseStack);
         }
-        handler.renderLayer(entity, patch, layer, poseStack, buffer, packedLight, poses, bob, yRot, xRot, partialTicks);
+        boolean completed = false;
+        try {
+            handler.renderLayer(entity, patch, layer, poseStack, buffer, packedLight, poses, bob, yRot, xRot, partialTicks);
+            completed = true;
+        } finally {
+            if (!completed && owned != null) {
+                SyncedModelLayerFastPath.unwindIncluding(owned);
+            }
+        }
     }
 
     @Unique

@@ -9,6 +9,7 @@ import yesman.epicfight.api.client.model.rebake.VanillaPartCapture;
 import yesman.epicfight.api.client.model.rebake.VanillaPoseSync;
 
 import java.util.Deque;
+import java.util.List;
 
 /**
  * Zero-allocation helpers for {@code SyncedModelLayer}: per-layer identity key caching,
@@ -40,6 +41,7 @@ public final class SyncedModelLayerFastPath {
     public static final class BatchFrame {
         BatchFrame previous;
         PoseStack stack;
+        List<? extends RenderLayer<?, ?>> renderLayers;
         boolean active;
         int savedDepth;
         final Matrix4f origPose = new Matrix4f();
@@ -47,9 +49,10 @@ public final class SyncedModelLayerFastPath {
         final Matrix4f savedPose = new Matrix4f();
         final Matrix3f savedNormal = new Matrix3f();
 
-        void reset(BatchFrame previous, PoseStack stack) {
+        void reset(BatchFrame previous, PoseStack stack, List<? extends RenderLayer<?, ?>> renderLayers) {
             this.previous = previous;
             this.stack = stack;
+            this.renderLayers = renderLayers;
             this.active = false;
             this.savedDepth = 0;
         }
@@ -57,6 +60,7 @@ public final class SyncedModelLayerFastPath {
         void clear() {
             this.previous = null;
             this.stack = null;
+            this.renderLayers = null;
             this.active = false;
             this.savedDepth = 0;
         }
@@ -110,11 +114,23 @@ public final class SyncedModelLayerFastPath {
         return "layer/" + className + "@" + Integer.toHexString(identityHash);
     }
 
+    public static BatchFrame currentBatch() {
+        return current;
+    }
+
+    public static List<? extends RenderLayer<?, ?>> currentRenderLayers() {
+        return current != null ? current.renderLayers : null;
+    }
+
     public static BatchFrame beginBatch(PoseStack stack) {
+        return beginBatch(stack, null);
+    }
+
+    public static BatchFrame beginBatch(PoseStack stack, List<? extends RenderLayer<?, ?>> renderLayers) {
         BatchFrame prev = current;
         BatchFrame frame = poolSize > 0 ? POOL[--poolSize] : new BatchFrame();
         if (poolSize >= 0) POOL[poolSize] = null;
-        frame.reset(prev, stack);
+        frame.reset(prev, stack, renderLayers);
         current = frame;
         return prev;
     }
@@ -174,26 +190,54 @@ public final class SyncedModelLayerFastPath {
         flushFrame(frame);
     }
 
-    public static void endBatch(BatchFrame previous) {
+    public static void endCurrentBatch() {
         BatchFrame frame = current;
-        current = previous;
-        if (frame != null) {
-            if (frame.active) {
-                flushFrame(frame);
-            }
-            frame.clear();
-            if (poolSize < MAX_POOL) {
-                POOL[poolSize++] = frame;
-            }
+        if (frame == null) {
+            return;
+        }
+        current = frame.previous;
+        if (frame.active) {
+            flushFrame(frame);
+        }
+        frame.clear();
+        if (poolSize < MAX_POOL) {
+            POOL[poolSize++] = frame;
         }
     }
 
-    static void clearOrphanBatch() {
-        // When exiting the outermost RenderEntityScope, unwind any leaked batch frame.
-        // Normal returns already call endBatch(prev), so current is normally null here.
-        if (current != null && current.previous == null && current.active) {
-            flushFrame(current);
-            current = null;
+    public static void endBatch(BatchFrame previous) {
+        unwindTo(previous);
+    }
+
+    public static void unwindTo(BatchFrame target) {
+        if (current == target) {
+            return;
+        }
+        if (target != null) {
+            BatchFrame probe = current;
+            while (probe != null && probe != target) {
+                probe = probe.previous;
+            }
+            if (probe != target) {
+                return;
+            }
+        }
+        while (current != target) {
+            endCurrentBatch();
+        }
+    }
+
+    public static void unwindIncluding(BatchFrame owned) {
+        if (owned == null) {
+            return;
+        }
+        BatchFrame probe = current;
+        while (probe != null) {
+            if (probe == owned) {
+                unwindTo(owned.previous);
+                return;
+            }
+            probe = probe.previous;
         }
     }
 

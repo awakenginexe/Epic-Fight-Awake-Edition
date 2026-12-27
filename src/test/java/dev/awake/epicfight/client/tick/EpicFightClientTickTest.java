@@ -137,33 +137,86 @@ class EpicFightClientTickTest {
 
     @Test
     void zeroDurationRepeatingAnimationDoesNotProduceNaN() throws Exception {
-        yesman.epicfight.api.animation.AnimationPlayer player = new yesman.epicfight.api.animation.AnimationPlayer();
+        final class TestState implements EpicFightClientTick.PlayerState {
+            float elapsed;
+            float prevElapsed;
+            boolean reversed;
+            boolean ended;
+            @Override public float awake$elapsedTime() { return elapsed; }
+            @Override public void awake$setElapsedTime(float value) { elapsed = value; }
+            @Override public float awake$prevElapsedTime() { return prevElapsed; }
+            @Override public void awake$setPrevElapsedTime(float value) { prevElapsed = value; }
+            @Override public boolean awake$isReversed() { return reversed; }
+            @Override public void awake$markEnded() { ended = true; }
+        }
+
         StaticAnimation zeroRepeat = new StaticAnimation() {
             @Override public float getTotalTime() { return 0.0F; }
             @Override public boolean isRepeat() { return true; }
+            @Override public boolean canBePlayedReverse() { return true; }
+            @Override public float getPlaySpeed(yesman.epicfight.world.capabilities.entitypatch.LivingEntityPatch<?> patch, DynamicAnimation anim) { return 1.0F; }
             @Override public yesman.epicfight.api.animation.AnimationManager.AnimationAccessor<? extends StaticAnimation> getRealAnimation() {
                 return null;
             }
         };
-        assertEquals(0.0F, zeroRepeat.getTotalTime());
-        assertTrue(zeroRepeat.isRepeat());
-        assertFalse(Float.isNaN(player.getElapsedTime()));
-        assertFalse(Float.isNaN(player.getPrevElapsedTime()));
-        // Also verify AnimationPlayerTickMixin carries the isRepeat + totalTime <= 0 guard bytecode.
+
+        TestState forward = new TestState();
+        for (int i = 0; i < 5; i++) {
+            EpicFightClientTick.tickPlayer(forward, zeroRepeat, zeroRepeat, null);
+            assertEquals(0.0F, forward.prevElapsed);
+            assertEquals(0.0F, forward.elapsed);
+            assertFalse(forward.ended);
+        }
+
+        TestState reversed = new TestState();
+        reversed.reversed = true;
+        for (int i = 0; i < 5; i++) {
+            EpicFightClientTick.tickPlayer(reversed, zeroRepeat, zeroRepeat, null);
+            assertEquals(0.0F, reversed.prevElapsed);
+            assertEquals(0.0F, reversed.elapsed);
+            assertFalse(reversed.ended);
+        }
+
+        // Normal repeating wrap and non-repeating end still behave as expected.
+        StaticAnimation normalRepeat = new StaticAnimation() {
+            @Override public float getTotalTime() { return 0.1F; }
+            @Override public boolean isRepeat() { return true; }
+            @Override public float getPlaySpeed(yesman.epicfight.world.capabilities.entitypatch.LivingEntityPatch<?> patch, DynamicAnimation anim) { return 1.0F; }
+        };
+        TestState wrap = new TestState();
+        wrap.elapsed = 0.08F;
+        EpicFightClientTick.tickPlayer(wrap, normalRepeat, normalRepeat, null);
+        assertEquals(0.08F - 0.1F, wrap.prevElapsed, 1.0E-5F);
+        assertEquals(0.03F, wrap.elapsed, 1.0E-5F);
+        assertFalse(wrap.ended);
+
+        StaticAnimation oneShot = new StaticAnimation() {
+            @Override public float getTotalTime() { return 0.1F; }
+            @Override public boolean isRepeat() { return false; }
+            @Override public float getPlaySpeed(yesman.epicfight.world.capabilities.entitypatch.LivingEntityPatch<?> patch, DynamicAnimation anim) { return 1.0F; }
+            @Override public void end(yesman.epicfight.world.capabilities.entitypatch.LivingEntityPatch<?> patch, yesman.epicfight.api.asset.AssetAccessor<? extends DynamicAnimation> next, boolean isEnd) {}
+        };
+        TestState finish = new TestState();
+        finish.elapsed = 0.08F;
+        EpicFightClientTick.tickPlayer(finish, oneShot, oneShot, null);
+        assertEquals(0.1F, finish.elapsed, 1.0E-5F);
+        assertTrue(finish.ended);
+
+        // Verify AnimationPlayerTickMixin delegates directly to EpicFightClientTick.tickPlayer.
         var node = new org.objectweb.asm.tree.ClassNode();
         new org.objectweb.asm.ClassReader("dev.awake.epicfight.mixin.client.tick.AnimationPlayerTickMixin")
                 .accept(node, 0);
         var tickMethod = node.methods.stream()
                 .filter(m -> m.name.equals("awake$tickWithoutOptional"))
                 .findFirst().orElseThrow();
-        boolean checksRepeat = false;
-        boolean checksTotalTime = false;
+        boolean delegatesToTickPlayer = false;
         for (var insn : tickMethod.instructions) {
-            if (insn instanceof org.objectweb.asm.tree.MethodInsnNode call) {
-                if (call.name.equals("isRepeat")) checksRepeat = true;
-                if (call.name.equals("getTotalTime")) checksTotalTime = true;
+            if (insn instanceof org.objectweb.asm.tree.MethodInsnNode call
+                    && call.owner.equals("dev/awake/epicfight/client/tick/EpicFightClientTick")
+                    && call.name.equals("tickPlayer")) {
+                delegatesToTickPlayer = true;
             }
         }
-        assertTrue(checksRepeat && checksTotalTime);
+        assertTrue(delegatesToTickPlayer);
     }
 }

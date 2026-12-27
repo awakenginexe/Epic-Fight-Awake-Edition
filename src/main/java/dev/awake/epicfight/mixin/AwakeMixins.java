@@ -14,8 +14,11 @@ import java.util.Set;
 public final class AwakeMixins implements IMixinConfigPlugin {
     @Override
     public boolean shouldApplyMixin(String targetClassName, String mixinClassName) {
-        AwakeConfig config = AwakeConfig.INSTANCE;
-        return switch (mixinClassName.substring(mixinClassName.lastIndexOf('.') + 1)) {
+        return shouldApply(mixinClassName.substring(mixinClassName.lastIndexOf('.') + 1), AwakeConfig.INSTANCE);
+    }
+
+    public static boolean shouldApply(String simpleName, AwakeConfig config) {
+        return switch (simpleName) {
             case "PoseMixin", "JointTransformMixin" -> config.jointMath;
             case "ObbAccess", "ObbColliderMixin" -> config.collisionMath;
             case "CpuSkinningMixin" -> config.cpuSkinning;
@@ -31,7 +34,8 @@ public final class AwakeMixins implements IMixinConfigPlugin {
             case "BetterCombatKeyMixin" -> config.liveItemKeys || config.diagnostics;
             case "DisplayRecipesMixin" -> config.reuseDisplayRecipes;
             case "ArmatureJointIndexMixin" -> config.jointIndex;
-            case "ClientAnimatorMixin" -> config.clientComposition || config.epicFightClientTick;
+            case "ClientAnimatorMixin" -> config.clientComposition || config.epicFightClientTick
+                    || config.idleLod || config.smoothPoseLod || config.retainedIdleGeometry;
             case "IdleRenderMixin" -> config.idleLod || config.distantArmorTrims || config.distantMobRenderer || config.diagnostics;
             case "DistantMobRenderMixin", "VisualDecorationAccess", "PatchedLayersAccess" -> config.distantMobRenderer;
             case "RetainedBodyMixin" -> config.retainedIdleGeometry;
@@ -84,7 +88,7 @@ public final class AwakeMixins implements IMixinConfigPlugin {
             case "MCreatorClientTickMixin", "MofuAnimationFactoryMixin", "MofuAsteroidTickMixin" -> config.mcreatorClientTickFastPath;
             case "PehkuiScaleEntityMixin", "PehkuiScaleDataMixin", "PehkuiScaleTypeOrdinalMixin", "PehkuiScaleUtilsMixin" -> config.pehkuiClientScaleCache;
             case "ApoliPowerModifyMixin" -> config.apoliClientTickFastPath;
-            default -> throw new IllegalStateException("No configuration for " + mixinClassName);
+            default -> throw new IllegalStateException("No configuration for " + simpleName);
         };
     }
 

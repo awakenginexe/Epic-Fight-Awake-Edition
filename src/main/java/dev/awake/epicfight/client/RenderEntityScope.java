@@ -13,6 +13,7 @@ public final class RenderEntityScope {
         Frame previous;
         LivingEntity entity;
         LivingEntityPatch<?> patch;
+        SyncedModelLayerFastPath.BatchFrame batchAtEntry;
         boolean mirrorChecked;
         int slimState = -1;
         long nowMs;
@@ -22,6 +23,7 @@ public final class RenderEntityScope {
             this.previous = previous;
             this.entity = entity;
             this.patch = patch;
+            this.batchAtEntry = SyncedModelLayerFastPath.currentBatch();
             this.mirrorChecked = false;
             this.slimState = -1;
             this.nowMs = 0L;
@@ -32,6 +34,7 @@ public final class RenderEntityScope {
             this.previous = null;
             this.entity = null;
             this.patch = null;
+            this.batchAtEntry = null;
             this.mirrorChecked = false;
             this.slimState = -1;
             this.nowMs = 0L;
@@ -62,13 +65,15 @@ public final class RenderEntityScope {
     public static void exit(Frame previous) {
         Frame frame = current;
         current = previous;
+        SyncedModelLayerFastPath.BatchFrame target = null;
         if (frame != null) {
+            target = frame.batchAtEntry;
             frame.clear();
             if (poolSize < MAX_POOL) {
                 POOL[poolSize++] = frame;
             }
         }
-        SyncedModelLayerFastPath.clearOrphanBatch();
+        SyncedModelLayerFastPath.unwindTo(target);
     }
 
     public static void clearAll() {

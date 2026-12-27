@@ -29,16 +29,16 @@ abstract class ModelOverlaysRecorderMixin extends MultiBufferSource.BufferSource
 
     @Inject(method = "finish(I)V", at = @At("HEAD"), cancellable = true)
     private void awake$fastFinishSingleBuffer(int packedLight, CallbackInfo ci) {
-        if (!RenderSystem.isOnRenderThread() || this.fixedBuffers.size() > 1) {
+        if (!RenderSystem.isOnRenderThread() || !ModelOverlaysFastPath.canFastDiscard() || this.fixedBuffers.size() > 1) {
             return;
         }
         if (this.fixedBuffers.size() == 1) {
             Deque<BufferBuilder> free = ModelOverlaysFastPath.poolFree(this.fixedBuffers);
-            if (free == null || !ModelOverlaysFastPath.canFastDiscard()) {
+            if (free == null) {
                 return;
             }
             BufferBuilder builder = this.fixedBuffers.values().iterator().next();
-            if (!builder.building() || !ModelOverlaysFastPath.discardAndReset(builder)) {
+            if (!ModelOverlaysFastPath.resetAndDiscard(builder)) {
                 return;
             }
             free.add(builder);

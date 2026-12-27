@@ -44,6 +44,84 @@ class RebakeFastPathsTest {
         assertFalse(ModelOverlaysFastPath.supportedHooks(
                 (id, v) -> id.equals("embeddium") && v.equals("0.3.30"),
                 Set.of(), Set.of(), Set.of(embeddiumSource), epicBuilder));
+
+        assertTrue(ModelOverlaysFastPath.supportedDiscardHooks(
+                (id, v) -> id.equals("epicfight") && v.equals("20.15.5"),
+                Set.of(), Set.of(), epicBuilder));
+        assertTrue(ModelOverlaysFastPath.supportedDiscardHooks(
+                (id, v) -> false,
+                Set.of(), Set.of(), Set.of("yesman.epicfight.mixin.client.MixinBufferBuilder")));
+        assertFalse(ModelOverlaysFastPath.supportedDiscardHooks(
+                (id, v) -> id.equals("epicfight") && v.equals("20.15.5"),
+                Set.of("com.example.OverlayMixin"), Set.of(), epicBuilder));
+        assertFalse(ModelOverlaysFastPath.supportedDiscardHooks(
+                (id, v) -> id.equals("epicfight") && v.equals("20.15.5"),
+                Set.of(), Set.of("com.example.RecorderMixin"), epicBuilder));
+        assertFalse(ModelOverlaysFastPath.supportedDiscardHooks(
+                (id, v) -> id.equals("epicfight") && v.equals("20.15.5"),
+                Set.of(), Set.of(), Set.of("com.example.UnknownBufferBuilderMixin")));
+    }
+
+    @Test
+    void modelOverlaysResetAndDiscardHandlesReuseFailureAndSubclass() throws Exception {
+        com.mojang.blaze3d.vertex.BufferBuilder builder = new com.mojang.blaze3d.vertex.BufferBuilder(256);
+        java.lang.reflect.Method reset = com.mojang.blaze3d.vertex.BufferBuilder.class.getDeclaredMethod("reset");
+        reset.setAccessible(true);
+        java.lang.invoke.MethodHandle resetHandle = java.lang.invoke.MethodHandles.lookup()
+                .unreflect(reset)
+                .asType(java.lang.invoke.MethodType.methodType(void.class, com.mojang.blaze3d.vertex.BufferBuilder.class));
+
+        // 1-buffer path resets, discards, and supports subsequent reuse.
+        builder.begin(com.mojang.blaze3d.vertex.VertexFormat.Mode.QUADS, com.mojang.blaze3d.vertex.DefaultVertexFormat.NEW_ENTITY);
+        emitQuad(builder);
+        assertTrue(ModelOverlaysFastPath.resetAndDiscard(builder, resetHandle));
+        assertFalse(builder.building());
+
+        builder.begin(com.mojang.blaze3d.vertex.VertexFormat.Mode.QUADS, com.mojang.blaze3d.vertex.DefaultVertexFormat.NEW_ENTITY);
+        emitQuad(builder);
+        com.mojang.blaze3d.vertex.BufferBuilder.RenderedBuffer reused = builder.endOrDiscardIfEmpty();
+        assertNotNull(reused);
+        reused.release();
+
+        // Failing reset handle leaves builder unmodified (still building with intact vertices).
+        builder.begin(com.mojang.blaze3d.vertex.VertexFormat.Mode.QUADS, com.mojang.blaze3d.vertex.DefaultVertexFormat.NEW_ENTITY);
+        emitQuad(builder);
+        java.lang.invoke.MethodHandle failingReset = java.lang.invoke.MethodHandles.dropArguments(
+                java.lang.invoke.MethodHandles.throwException(void.class, IllegalStateException.class)
+                        .bindTo(new IllegalStateException("reset failed")),
+                0, com.mojang.blaze3d.vertex.BufferBuilder.class);
+        assertFalse(ModelOverlaysFastPath.resetAndDiscard(builder, failingReset));
+        assertTrue(builder.building());
+        com.mojang.blaze3d.vertex.BufferBuilder.RenderedBuffer intact = builder.endOrDiscardIfEmpty();
+        assertNotNull(intact);
+        assertEquals(4, intact.drawState().vertexCount());
+        intact.release();
+
+        // Custom BufferBuilder subclass is declined without mutation.
+        com.mojang.blaze3d.vertex.BufferBuilder custom = new com.mojang.blaze3d.vertex.BufferBuilder(256) {};
+        custom.begin(com.mojang.blaze3d.vertex.VertexFormat.Mode.QUADS, com.mojang.blaze3d.vertex.DefaultVertexFormat.NEW_ENTITY);
+        emitQuad(custom);
+        assertFalse(ModelOverlaysFastPath.resetAndDiscard(custom, resetHandle));
+        assertTrue(custom.building());
+        com.mojang.blaze3d.vertex.BufferBuilder.RenderedBuffer customBuf = custom.endOrDiscardIfEmpty();
+        assertNotNull(customBuf);
+        customBuf.release();
+
+        // Two-buffer pools are untouched (null / non-empty checks stay safe).
+        assertFalse(ModelOverlaysFastPath.resetAndDiscard(null, resetHandle));
+        assertFalse(ModelOverlaysFastPath.resetAndDiscard(builder, null));
+    }
+
+    private static void emitQuad(com.mojang.blaze3d.vertex.BufferBuilder builder) {
+        for (int i = 0; i < 4; i++) {
+            builder.vertex(i == 1 || i == 2 ? 1.0 : 0.0, i >= 2 ? 1.0 : 0.0, 0.0)
+                    .color(255, 255, 255, 255)
+                    .uv(0.0F, 0.0F)
+                    .overlayCoords(0)
+                    .uv2(15728880)
+                    .normal(0.0F, 0.0F, 1.0F)
+                    .endVertex();
+        }
     }
 
     @Test
@@ -244,6 +322,284 @@ class RebakeFastPathsTest {
             assertEquals(beforeNormal, stack.last().normal());
         } finally {
             SyncedModelLayerFastPath.resetBatches();
+        }
+    }
+
+    @Test
+    void nestedEntityScopesAndBatchesPreserveOuterPoseDepthAndUnwindExceptions() throws Exception {
+        DepthPoseStack stack = new DepthPoseStack();
+        stack.translate(1.0F, 0.5F, -2.0F);
+        stack.mulPose(new org.joml.Quaternionf().rotateY(0.4F));
+        org.joml.Matrix4f rootPose = new org.joml.Matrix4f(stack.last().pose());
+        org.joml.Matrix3f rootNormal = new org.joml.Matrix3f(stack.last().normal());
+
+        RenderEntityScope.clearAll();
+        SyncedModelLayerFastPath.resetBatches();
+        try {
+            // Non-nested baseline: depth 1 -> enter part space -> push (2) -> pop (1) -> end (1).
+            var singleScope = RenderEntityScope.enter(null, null);
+            var singleBatch = SyncedModelLayerFastPath.beginBatch(stack);
+            assertTrue(SyncedModelLayerFastPath.enterPartSpace(stack));
+            stack.pushPose();
+            assertEquals(2, stack.awake$poseStack().size());
+            stack.popPose();
+            SyncedModelLayerFastPath.endBatch(singleBatch);
+            RenderEntityScope.exit(singleScope);
+            assertEquals(1, stack.awake$poseStack().size());
+            assertEquals(rootPose, stack.last().pose());
+            assertEquals(rootNormal, stack.last().normal());
+
+            // Nested render with extra push on outer layer: inner exit must NOT pop outer pose or wipe part space.
+            var outerScope = RenderEntityScope.enter(null, null);
+            var outerBatch = SyncedModelLayerFastPath.beginBatch(stack, List.of());
+            assertTrue(SyncedModelLayerFastPath.enterPartSpace(stack));
+            org.joml.Matrix4f outerPartPose = new org.joml.Matrix4f(stack.last().pose());
+            org.joml.Matrix3f outerPartNormal = new org.joml.Matrix3f(stack.last().normal());
+            stack.pushPose();
+            stack.translate(0.25F, -0.75F, 0.5F);
+            stack.mulPose(new org.joml.Quaternionf().rotateX(0.3F));
+            org.joml.Matrix4f outerLayerPose = new org.joml.Matrix4f(stack.last().pose());
+            org.joml.Matrix3f outerLayerNormal = new org.joml.Matrix3f(stack.last().normal());
+            assertEquals(2, stack.awake$poseStack().size());
+
+            var innerScope = RenderEntityScope.enter(null, null);
+            var innerBatch = SyncedModelLayerFastPath.beginBatch(stack, List.of());
+            assertTrue(SyncedModelLayerFastPath.enterPartSpace(stack));
+            stack.translate(5.0F, 1.0F, -3.0F);
+            SyncedModelLayerFastPath.endBatch(innerBatch);
+            RenderEntityScope.exit(innerScope);
+
+            assertEquals(2, stack.awake$poseStack().size());
+            assertEquals(outerLayerPose, stack.last().pose());
+            assertEquals(outerLayerNormal, stack.last().normal());
+
+            stack.popPose();
+            assertEquals(1, stack.awake$poseStack().size());
+            assertEquals(outerPartPose, stack.last().pose());
+            assertEquals(outerPartNormal, stack.last().normal());
+
+            // Nested render WITHOUT extra push must preserve outer active part-space matrices.
+            var innerNoPushScope = RenderEntityScope.enter(null, null);
+            var innerNoPushBatch = SyncedModelLayerFastPath.beginBatch(stack);
+            assertTrue(SyncedModelLayerFastPath.enterPartSpace(stack));
+            stack.translate(2.0F, 3.0F, 4.0F);
+            SyncedModelLayerFastPath.endBatch(innerNoPushBatch);
+            RenderEntityScope.exit(innerNoPushScope);
+            assertEquals(1, stack.awake$poseStack().size());
+            assertEquals(outerPartPose, stack.last().pose());
+            assertEquals(outerPartNormal, stack.last().normal());
+
+            // Three-level recursion on the same renderer plus exception unwind on innermost level.
+            var lvl2 = SyncedModelLayerFastPath.beginBatch(stack);
+            assertTrue(SyncedModelLayerFastPath.enterPartSpace(stack));
+            org.joml.Matrix4f lvl2PartPose = new org.joml.Matrix4f(stack.last().pose());
+            org.joml.Matrix3f lvl2PartNormal = new org.joml.Matrix3f(stack.last().normal());
+            var lvl3Scope = RenderEntityScope.enter(null, null);
+            var lvl3 = SyncedModelLayerFastPath.beginBatch(stack);
+            assertTrue(SyncedModelLayerFastPath.enterPartSpace(stack));
+            stack.pushPose();
+            stack.translate(-9.0F, 4.0F, 1.0F);
+            // Simulate exception inside inner render skipping endBatch(lvl3): unwindIncluding & scope exit clean only lvl3.
+            var lvl3Owned = SyncedModelLayerFastPath.currentBatch();
+            SyncedModelLayerFastPath.unwindIncluding(lvl3Owned);
+            RenderEntityScope.exit(lvl3Scope);
+            assertEquals(1, stack.awake$poseStack().size());
+            assertEquals(lvl2PartPose, stack.last().pose());
+            assertEquals(lvl2PartNormal, stack.last().normal());
+
+            SyncedModelLayerFastPath.endBatch(lvl2);
+            assertEquals(outerPartPose, stack.last().pose());
+            assertEquals(outerPartNormal, stack.last().normal());
+
+            SyncedModelLayerFastPath.endBatch(outerBatch);
+            RenderEntityScope.exit(outerScope);
+            assertEquals(1, stack.awake$poseStack().size());
+            assertEquals(rootPose, stack.last().pose());
+            assertEquals(rootNormal, stack.last().normal());
+
+            // Unwound scope exit with leaked inner batch restores outer batch cleanly.
+            var outS = RenderEntityScope.enter(null, null);
+            var outB = SyncedModelLayerFastPath.beginBatch(stack);
+            assertTrue(SyncedModelLayerFastPath.enterPartSpace(stack));
+            org.joml.Matrix4f outPartPose = new org.joml.Matrix4f(stack.last().pose());
+            var errS = RenderEntityScope.enter(null, null);
+            SyncedModelLayerFastPath.beginBatch(stack);
+            assertTrue(SyncedModelLayerFastPath.enterPartSpace(stack));
+            stack.pushPose();
+            stack.translate(3.0F, 3.0F, 3.0F);
+            RenderEntityScope.exit(errS); // inner threw before endBatch
+            assertEquals(1, stack.awake$poseStack().size());
+            assertEquals(outPartPose, stack.last().pose());
+            SyncedModelLayerFastPath.endBatch(outB);
+            RenderEntityScope.exit(outS);
+            assertEquals(rootPose, stack.last().pose());
+            assertEquals(rootNormal, stack.last().normal());
+        } finally {
+            RenderEntityScope.clearAll();
+            SyncedModelLayerFastPath.resetBatches();
+        }
+    }
+
+    @Test
+    void armorShapeCacheOnlyCachesImmutableStaticHumanoidAndReflectsMutations() throws Exception {
+        ArmorShapeCache.clear();
+        try {
+            HumanoidModel<?> model = createHumanoidModel();
+            assertTrue(ArmorShapeCache.isCacheableStaticHumanoid(model));
+            java.util.concurrent.atomic.AtomicInteger computes = new java.util.concurrent.atomic.AtomicInteger();
+            java.util.function.ToIntFunction<net.minecraft.client.model.Model> compute = m -> {
+                computes.incrementAndGet();
+                return referenceShapeOf(m);
+            };
+
+            int initial = ArmorShapeCache.shapeOf(model, compute);
+            assertEquals(initial, referenceShapeOf(model));
+            assertEquals(1, computes.get());
+            assertEquals(initial, ArmorShapeCache.shapeOf(model, compute));
+            assertEquals(1, computes.get(), "Static HumanoidModel should hit cache");
+
+            // Add a visor child in place -> must NOT return stale cached hash.
+            java.lang.reflect.Field childrenField = ModelPart.class.getDeclaredField("children");
+            childrenField.setAccessible(true);
+            @SuppressWarnings("unchecked")
+            Map<String, ModelPart> headChildren = (Map<String, ModelPart>) childrenField.get(model.head);
+            ModelPart visor1 = new MeshDefinition().getRoot().addOrReplaceChild("v",
+                    net.minecraft.client.model.geom.builders.CubeListBuilder.create()
+                            .texOffs(0, 0).addBox(-4, -8, -5, 8, 2, 1),
+                    net.minecraft.client.model.geom.PartPose.ZERO).bake(64, 64);
+            headChildren.put("visor", visor1);
+            assertFalse(ArmorShapeCache.isCacheableStaticHumanoid(model));
+            int withVisor1 = ArmorShapeCache.shapeOf(model, compute);
+            assertEquals(referenceShapeOf(model), withVisor1);
+            assertNotEquals(initial, withVisor1);
+            assertEquals(2, computes.get());
+
+            // Replace visor child -> immediately updates hash.
+            ModelPart visor2 = new MeshDefinition().getRoot().addOrReplaceChild("v",
+                    net.minecraft.client.model.geom.builders.CubeListBuilder.create()
+                            .texOffs(0, 0).addBox(-4, -7, -6, 8, 4, 2),
+                    net.minecraft.client.model.geom.PartPose.ZERO).bake(64, 64);
+            headChildren.put("visor", visor2);
+            int withVisor2 = ArmorShapeCache.shapeOf(model, compute);
+            assertEquals(referenceShapeOf(model), withVisor2);
+            assertNotEquals(withVisor1, withVisor2);
+            assertEquals(3, computes.get());
+
+            // Remove visor child -> matches original shape.
+            headChildren.remove("visor");
+            assertTrue(ArmorShapeCache.isCacheableStaticHumanoid(model));
+            assertEquals(initial, ArmorShapeCache.shapeOf(model, compute));
+
+            // Resource reload clears cache.
+            ArmorShapeCache.clear();
+            assertEquals(initial, ArmorShapeCache.shapeOf(model, compute));
+            assertEquals(4, computes.get());
+
+            // Subclass of HumanoidModel never caches persistently.
+            HumanoidModel<?> subclass = new HumanoidModel<>(
+                    HumanoidModel.createMesh(CubeDeformation.NONE, 0.0F).getRoot().bake(64, 64)) {};
+            assertFalse(ArmorShapeCache.isCacheableStaticHumanoid(subclass));
+            int sub1 = ArmorShapeCache.shapeOf(subclass, compute);
+            int sub2 = ArmorShapeCache.shapeOf(subclass, compute);
+            assertEquals(sub1, sub2);
+            assertEquals(6, computes.get());
+
+            // Mutable ArrayList cubes list never caches persistently and reflects add/replace/remove.
+            HumanoidModel<?> mutableCubes = createHumanoidModel();
+            java.lang.reflect.Field cubesField = ModelPart.class.getDeclaredField("cubes");
+            cubesField.setAccessible(true);
+            @SuppressWarnings("unchecked")
+            java.util.ArrayList<ModelPart.Cube> list = new java.util.ArrayList<>((List<ModelPart.Cube>) cubesField.get(mutableCubes.head));
+            cubesField.set(mutableCubes.head, list);
+            assertFalse(ArmorShapeCache.isCacheableStaticHumanoid(mutableCubes));
+            int baseCubeShape = ArmorShapeCache.shapeOf(mutableCubes, compute);
+            ModelPart.Cube extraCube = net.minecraft.client.model.geom.builders.CubeListBuilder.create()
+                    .texOffs(0, 0).addBox(0, 0, 0, 2, 2, 2)
+                    .getCubes().get(0).bake(64, 64);
+            list.add(extraCube);
+            int addedCubeShape = ArmorShapeCache.shapeOf(mutableCubes, compute);
+            assertEquals(referenceShapeOf(mutableCubes), addedCubeShape);
+            assertNotEquals(baseCubeShape, addedCubeShape);
+            list.set(list.size() - 1, net.minecraft.client.model.geom.builders.CubeListBuilder.create()
+                    .texOffs(0, 0).addBox(1, 2, 3, 3, 3, 3)
+                    .getCubes().get(0).bake(64, 64));
+            int replacedCubeShape = ArmorShapeCache.shapeOf(mutableCubes, compute);
+            assertEquals(referenceShapeOf(mutableCubes), replacedCubeShape);
+            assertNotEquals(addedCubeShape, replacedCubeShape);
+            list.remove(list.size() - 1);
+            assertEquals(baseCubeShape, ArmorShapeCache.shapeOf(mutableCubes, compute));
+        } finally {
+            ArmorShapeCache.clear();
+        }
+    }
+
+    private static int referenceShapeOf(net.minecraft.client.model.Model armorModel) {
+        if (!(armorModel instanceof HumanoidModel<?> humanoid)) {
+            return 0;
+        }
+        int shape = 1;
+        for (ModelPart part : new ModelPart[]{
+                humanoid.head, humanoid.hat, humanoid.body, humanoid.rightArm,
+                humanoid.leftArm, humanoid.rightLeg, humanoid.leftLeg}) {
+            shape = shape * 31 + referenceShapeOfPart(part);
+        }
+        return shape;
+    }
+
+    @SuppressWarnings("unchecked")
+    private static int referenceShapeOfPart(ModelPart part) {
+        if (part == null) {
+            return 0;
+        }
+        try {
+            java.lang.reflect.Field cubesField = ModelPart.class.getDeclaredField("cubes");
+            cubesField.setAccessible(true);
+            java.lang.reflect.Field childrenField = ModelPart.class.getDeclaredField("children");
+            childrenField.setAccessible(true);
+            java.lang.reflect.Field polygonsField = ModelPart.Cube.class.getDeclaredField("polygons");
+            polygonsField.setAccessible(true);
+            int shape = 17;
+            for (ModelPart.Cube cube : (List<ModelPart.Cube>) cubesField.get(part)) {
+                Object[] polygons = (Object[]) polygonsField.get(cube);
+                for (Object polygon : polygons) {
+                    if (polygon == null) continue;
+                    java.lang.reflect.Field verticesField = polygon.getClass().getDeclaredField("vertices");
+                    verticesField.setAccessible(true);
+                    Object[] vertices = (Object[]) verticesField.get(polygon);
+                    for (Object vertex : vertices) {
+                        java.lang.reflect.Field posField = vertex.getClass().getDeclaredField("pos");
+                        posField.setAccessible(true);
+                        org.joml.Vector3f pos = (org.joml.Vector3f) posField.get(vertex);
+                        shape = shape * 31 + Float.floatToIntBits(pos.x());
+                        shape = shape * 31 + Float.floatToIntBits(pos.y());
+                        shape = shape * 31 + Float.floatToIntBits(pos.z());
+                    }
+                }
+            }
+            for (Map.Entry<String, ModelPart> child : ((Map<String, ModelPart>) childrenField.get(part)).entrySet()) {
+                shape = shape * 31 + child.getKey().hashCode();
+                shape = shape * 31 + referenceShapeOfPart(child.getValue());
+            }
+            return shape;
+        } catch (ReflectiveOperationException e) {
+            throw new AssertionError(e);
+        }
+    }
+
+    private static final class DepthPoseStack extends com.mojang.blaze3d.vertex.PoseStack
+            implements SyncedModelLayerFastPath.PoseStackDepth {
+        private final java.util.Deque<Pose> backing;
+
+        @SuppressWarnings("unchecked")
+        DepthPoseStack() throws Exception {
+            java.lang.reflect.Field f = com.mojang.blaze3d.vertex.PoseStack.class.getDeclaredField("poseStack");
+            f.setAccessible(true);
+            this.backing = (java.util.Deque<Pose>) f.get(this);
+        }
+
+        @Override
+        public java.util.Deque<Pose> awake$poseStack() {
+            return backing;
         }
     }
 

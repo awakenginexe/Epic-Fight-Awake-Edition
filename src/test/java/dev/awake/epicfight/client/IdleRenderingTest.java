@@ -57,7 +57,7 @@ class IdleRenderingTest {
     }
 
     @Test
-    void invalidatesIdleReuseOnMirrorModeChangeOrHandSwitch() {
+    void invalidatesIdleReuseOnMirrorModeChangeOrHandSwitch() throws Exception {
         assertTrue(IdleRendering.sameMirrorState(false, false));
         assertTrue(IdleRendering.sameMirrorState(true, true));
         assertFalse(IdleRendering.sameMirrorState(false, true));
@@ -65,5 +65,40 @@ class IdleRenderingTest {
 
         assertTrue(IdleRendering.eligibleAnimatorState(false));
         assertFalse(IdleRendering.eligibleAnimatorState(true));
+
+        // Fail closed when an animator does not expose ClientAnimatorAccess.
+        assertFalse(IdleRendering.eligibleAnimatorState(new Object()));
+        assertFalse(IdleRendering.eligibleAnimatorState((ClientAnimatorAccess) () -> true));
+        assertTrue(IdleRendering.eligibleAnimatorState((ClientAnimatorAccess) () -> false));
+
+        // ClientAnimatorMixin must apply whenever idle/smooth/retained LOD is enabled even if composition & tick are off.
+        var ctor = dev.awake.epicfight.AwakeConfig.class.getDeclaredConstructor(java.util.Properties.class);
+        ctor.setAccessible(true);
+        java.util.Properties props = new java.util.Properties();
+        props.setProperty("clientComposition", "false");
+        props.setProperty("epicFightClientTick", "false");
+        props.setProperty("idleLod", "true");
+        props.setProperty("smoothPoseLod", "false");
+        props.setProperty("retainedIdleGeometry", "false");
+        dev.awake.epicfight.AwakeConfig idleOnly = ctor.newInstance(props);
+        assertTrue(dev.awake.epicfight.mixin.AwakeMixins.shouldApply("ClientAnimatorMixin", idleOnly));
+
+        props.setProperty("idleLod", "false");
+        dev.awake.epicfight.AwakeConfig allOff = ctor.newInstance(props);
+        assertFalse(dev.awake.epicfight.mixin.AwakeMixins.shouldApply("ClientAnimatorMixin", allOff));
+
+        props.setProperty("profile", "MAXIMUM_PERFORMANCE");
+        props.setProperty("idleLod", "true");
+        props.setProperty("smoothPoseLod", "true");
+        props.setProperty("retainedIdleGeometry", "false");
+        dev.awake.epicfight.AwakeConfig smoothOnly = ctor.newInstance(props);
+        assertTrue(smoothOnly.smoothPoseLod);
+        assertTrue(dev.awake.epicfight.mixin.AwakeMixins.shouldApply("ClientAnimatorMixin", smoothOnly));
+
+        props.setProperty("smoothPoseLod", "false");
+        props.setProperty("retainedIdleGeometry", "true");
+        dev.awake.epicfight.AwakeConfig retainedOnly = ctor.newInstance(props);
+        assertTrue(retainedOnly.retainedIdleGeometry);
+        assertTrue(dev.awake.epicfight.mixin.AwakeMixins.shouldApply("ClientAnimatorMixin", retainedOnly));
     }
 }

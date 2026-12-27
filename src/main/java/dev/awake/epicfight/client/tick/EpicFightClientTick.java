@@ -1,9 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package dev.awake.epicfight.client.tick;
 
+import com.mojang.datafixers.util.Pair;
 import dev.awake.epicfight.client.StockRenderTypes;
 import yesman.epicfight.api.animation.AnimationPlayer;
 import yesman.epicfight.api.animation.property.AnimationProperty;
+import yesman.epicfight.api.animation.property.AnimationProperty.PlaybackSpeedModifier;
+import yesman.epicfight.api.animation.property.AnimationProperty.PlaybackTimeModifier;
+import yesman.epicfight.api.animation.property.AnimationProperty.StaticAnimationProperty;
 import yesman.epicfight.api.animation.types.DynamicAnimation;
 import yesman.epicfight.api.animation.types.EntityState;
 import yesman.epicfight.api.animation.types.LinkAnimation;
@@ -13,6 +17,7 @@ import yesman.epicfight.api.animation.types.StaticAnimation;
 import yesman.epicfight.api.asset.AssetAccessor;
 import yesman.epicfight.api.utils.datastruct.TypeFlexibleHashMap;
 import yesman.epicfight.world.capabilities.entitypatch.EntityDecorations;
+import yesman.epicfight.world.capabilities.entitypatch.LivingEntityPatch;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
@@ -102,6 +107,62 @@ public final class EpicFightClientTick {
             }
         }
         return animation.getProperty(property).orElse(null);
+    }
+
+    public interface PlayerState {
+        float awake$elapsedTime();
+        void awake$setElapsedTime(float value);
+        float awake$prevElapsedTime();
+        void awake$setPrevElapsedTime(float value);
+        boolean awake$isReversed();
+        void awake$markEnded();
+    }
+
+    public static void tickPlayer(PlayerState player, DynamicAnimation playAnim,
+                                  DynamicAnimation realAnim, LivingEntityPatch<?> entityPatch) {
+        float prevElapsed = player.awake$elapsedTime();
+        float elapsed = prevElapsed;
+        player.awake$setPrevElapsedTime(prevElapsed);
+        float playSpeed = playAnim.getPlaySpeed(entityPatch, playAnim);
+        PlaybackSpeedModifier speedModifier = getPropertyDirect(realAnim, StaticAnimationProperty.PLAY_SPEED_MODIFIER);
+        if (speedModifier != null) {
+            playSpeed = speedModifier.modify(playAnim, entityPatch, playSpeed, prevElapsed, elapsed);
+        }
+
+        elapsed += 0.05F * playSpeed * (player.awake$isReversed() && playAnim.canBePlayedReverse() ? -1.0F : 1.0F);
+        PlaybackTimeModifier timeModifier = getPropertyDirect(realAnim, StaticAnimationProperty.ELAPSED_TIME_MODIFIER);
+        if (timeModifier != null) {
+            Pair<Float, Float> modified = timeModifier.modify(playAnim, entityPatch, playSpeed, prevElapsed, elapsed);
+            prevElapsed = modified.getFirst();
+            elapsed = modified.getSecond();
+            player.awake$setPrevElapsedTime(prevElapsed);
+        }
+
+        float totalTime = playAnim.getTotalTime();
+        if (playAnim.isRepeat() && totalTime <= 0.0F) {
+            player.awake$setPrevElapsedTime(0.0F);
+            player.awake$setElapsedTime(0.0F);
+        } else if (elapsed > totalTime) {
+            if (playAnim.isRepeat()) {
+                player.awake$setPrevElapsedTime(prevElapsed - totalTime);
+                player.awake$setElapsedTime(elapsed % totalTime);
+            } else {
+                player.awake$setElapsedTime(totalTime);
+                playAnim.end(entityPatch, null, true);
+                player.awake$markEnded();
+            }
+        } else if (elapsed < 0.0F) {
+            if (playAnim.isRepeat()) {
+                player.awake$setPrevElapsedTime(totalTime - elapsed);
+                player.awake$setElapsedTime(totalTime + elapsed);
+            } else {
+                player.awake$setElapsedTime(0.0F);
+                playAnim.end(entityPatch, null, true);
+                player.awake$markEnded();
+            }
+        } else {
+            player.awake$setElapsedTime(elapsed);
+        }
     }
 
     public static boolean decorationsStockHooks() {
