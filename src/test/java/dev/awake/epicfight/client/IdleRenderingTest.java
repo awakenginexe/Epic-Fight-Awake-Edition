@@ -55,4 +55,15 @@ class IdleRenderingTest {
         assertTrue(DistantMobCompatibility.hasUnvalidatedRenderer(id -> id.equals("optifine"), false));
         assertTrue(DistantMobCompatibility.hasUnvalidatedRenderer(id -> false, true));
     }
+
+    @Test
+    void invalidatesIdleReuseOnMirrorModeChangeOrHandSwitch() {
+        assertTrue(IdleRendering.sameMirrorState(false, false));
+        assertTrue(IdleRendering.sameMirrorState(true, true));
+        assertFalse(IdleRendering.sameMirrorState(false, true));
+        assertFalse(IdleRendering.sameMirrorState(true, false));
+
+        assertTrue(IdleRendering.eligibleAnimatorState(false));
+        assertFalse(IdleRendering.eligibleAnimatorState(true));
+    }
 }

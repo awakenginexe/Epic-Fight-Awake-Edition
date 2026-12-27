@@ -203,7 +203,7 @@ public final class StreamDraw extends VertexBuffer {
                                               Set<String> uploaderHooks, Set<String> vertexBufferHooks,
                                               Set<String> shaderHooks) {
         if (optifineClass || isLoaded.test("iris") || isLoaded.test("vulkanmod") || isLoaded.test("optifine")) return false;
-        if (!hasVersion.test("oculus", "1.8.0") || !hasVersion.test("epicfight", "20.14.17")) return false;
+        if (!hasVersion.test("oculus", "1.8.0") || !hasVersion.test("epicfight", "20.15.5")) return false;
         if (!OculusSegmentSort.supportedBuilderHooks(hasVersion, builderHooks)) return false;
         for (String name : uploaderHooks) {
             if (!name.equals(IF_BUFFER_RENDERER) || !hasVersion.test("immediatelyfast", "1.5.5")) return false;

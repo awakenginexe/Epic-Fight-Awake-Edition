@@ -93,7 +93,7 @@ class StockRenderTypesGuardTest {
                 "immediatelyfast", "1.5.5",
                 "modernfix", "5.27.91",
                 "particle_core", "0.3.3",
-                "epicfight", "20.14.17"
+                "epicfight", "20.15.5"
         );
         Set<String> shaderHooks = Set.of(ShaderSamplers.OCULUS_SHADER_MIXIN, ShaderSamplers.EMBEDDIUM_SHADER_MIXIN);
         assertTrue(ShaderSamplers.supportedShaderHooks((id, v) -> v.equals(versions.get(id)), versions::containsKey, Set.of()));
@@ -104,6 +104,7 @@ class StockRenderTypesGuardTest {
 
         Set<String> builderHooks = Set.of(
                 "yesman.epicfight.mixin.client.MixinBufferBuilder",
+                "yesman.epicfight.mixin.client.MixinBufferBuilderIris",
                 "net.irisshaders.iris.mixin.vertices.MixinBufferBuilder",
                 "me.jellysquid.mods.sodium.mixin.core.render.immediate.consumer.BufferBuilderMixin",
                 "org.embeddedt.modernfix.common.mixin.bugfix.buffer_builder_leak.BufferBuilderMixin",
@@ -128,6 +129,17 @@ class StockRenderTypesGuardTest {
         assertFalse(StreamDraw.supportedOculusUploadHooks(
                 (id, v) -> v.equals(versions.get(id)), versions::containsKey, false,
                 builderHooks, uploaderHooks, Set.of("com.example.OtherVbMixin"), shaderHooks));
+        Map<String, String> oldEf = Map.of(
+                "oculus", "1.8.0",
+                "embeddium", "0.3.31",
+                "immediatelyfast", "1.5.5",
+                "modernfix", "5.27.91",
+                "particle_core", "0.3.3",
+                "epicfight", "20.14.17"
+        );
+        assertFalse(StreamDraw.supportedOculusUploadHooks(
+                (id, v) -> v.equals(oldEf.get(id)), oldEf::containsKey, false,
+                builderHooks, uploaderHooks, vbHooks, shaderHooks));
     }
 
     @Test

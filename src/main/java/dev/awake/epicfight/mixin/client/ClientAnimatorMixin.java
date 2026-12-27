@@ -3,8 +3,10 @@ package dev.awake.epicfight.mixin.client;
 
 import com.mojang.datafixers.util.Pair;
 import dev.awake.epicfight.AwakeConfig;
+import dev.awake.epicfight.client.ClientAnimatorAccess;
 import dev.awake.epicfight.client.tick.EpicFightClientTick;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -18,14 +20,21 @@ import yesman.epicfight.api.animation.types.MovementAnimation;
 import yesman.epicfight.api.animation.types.StaticAnimation;
 import yesman.epicfight.api.asset.AssetAccessor;
 import yesman.epicfight.api.client.animation.ClientAnimator;
+import yesman.epicfight.api.client.animation.HandSwitchMotion;
 import yesman.epicfight.api.client.animation.Layer;
 
 import java.util.Map;
 
 @Mixin(value = ClientAnimator.class, remap = false)
-abstract class ClientAnimatorMixin {
+abstract class ClientAnimatorMixin implements ClientAnimatorAccess {
     @Unique private static final Layer.Priority[] awake$priorities = Layer.Priority.values();
+    @Shadow private HandSwitchMotion handSwitchMotion;
     @Unique private EntityState awake$defaultState;
+
+    @Override
+    public boolean awake$isSwitchingHands() {
+        return this.handSwitchMotion != null;
+    }
 
     @Inject(method = "getPose(FZ)Lyesman/epicfight/api/animation/Pose;", at = @At("HEAD"), cancellable = true)
     private void awake$sampleBaseWithoutCopy(float partialTicks, boolean currentMotion, CallbackInfoReturnable<Pose> output) {

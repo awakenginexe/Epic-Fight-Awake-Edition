@@ -27,10 +27,12 @@ class OculusSegmentSortTest {
                 "embeddium", "0.3.31",
                 "modernfix", "5.27.91",
                 "immediatelyfast", "1.5.5",
-                "particle_core", "0.3.3"
+                "particle_core", "0.3.3",
+                "epicfight", "20.15.5"
         );
         Set<String> sagiHooks = Set.of(
                 "yesman.epicfight.mixin.client.MixinBufferBuilder",
+                "yesman.epicfight.mixin.client.MixinBufferBuilderIris",
                 "net.irisshaders.iris.mixin.vertices.MixinBufferBuilder",
                 "net.irisshaders.iris.mixin.vertices.block_rendering.MixinBufferBuilder_SeparateAo",
                 "net.irisshaders.batchedentityrendering.mixin.MixinBufferBuilder",
@@ -48,9 +50,20 @@ class OculusSegmentSortTest {
                 "embeddium", "0.3.31",
                 "modernfix", "5.28.9",
                 "immediatelyfast", "1.5.5",
-                "particle_core", "0.3.3"
+                "particle_core", "0.3.3",
+                "epicfight", "20.15.5"
         );
         assertTrue(OculusSegmentSort.supportedBuilderHooks((id, ver) -> ver.equals(mf528.get(id)), sagiHooks));
+
+        Map<String, String> wrongEf = Map.of(
+                "oculus", "1.8.0",
+                "embeddium", "0.3.31",
+                "modernfix", "5.27.91",
+                "immediatelyfast", "1.5.5",
+                "particle_core", "0.3.3",
+                "epicfight", "20.14.17"
+        );
+        assertFalse(OculusSegmentSort.supportedBuilderHooks((id, ver) -> ver.equals(wrongEf.get(id)), sagiHooks));
 
         Map<String, String> wrongMf = Map.of(
                 "oculus", "1.8.0",

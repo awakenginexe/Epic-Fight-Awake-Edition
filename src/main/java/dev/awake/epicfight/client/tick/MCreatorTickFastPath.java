@@ -6,6 +6,7 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.fml.ModList;
 
 import java.util.function.Predicate;
 
@@ -16,17 +17,33 @@ import java.util.function.Predicate;
  * Never calls {@link ItemStack#getOrCreateTag()} on live stacks: tagless stacks stay tagless.
  */
 public final class MCreatorTickFastPath {
+    private static volatile int inkArenaVersionState;
+    private static volatile int mofuVersionState;
     private static volatile int geoState;
     private static volatile Class<?> geoItemClass;
 
     private MCreatorTickFastPath() {}
 
     public static boolean isInkArenaCompatible() {
-        return TickGuards.modVersionMatches("theinkarena", "1.3.1");
+        if (TickGuards.hasTestVersionOverrides()) {
+            return TickGuards.modVersionMatches("theinkarena", "1.3.1");
+        }
+        int state = inkArenaVersionState;
+        if (state != 0) return state == 1;
+        boolean ok = TickGuards.modVersionMatches("theinkarena", "1.3.1");
+        if (ModList.get() != null) inkArenaVersionState = ok ? 1 : -1;
+        return ok;
     }
 
     public static boolean isMofuCompatible() {
-        return TickGuards.modVersionMatches("mofus_better_end_", "1.0.0", "0.9.0");
+        if (TickGuards.hasTestVersionOverrides()) {
+            return TickGuards.modVersionMatches("mofus_better_end_", "1.0.0", "0.9.0");
+        }
+        int state = mofuVersionState;
+        if (state != 0) return state == 1;
+        boolean ok = TickGuards.modVersionMatches("mofus_better_end_", "1.0.0", "0.9.0");
+        if (ModList.get() != null) mofuVersionState = ok ? 1 : -1;
+        return ok;
     }
 
     private static Class<?> resolveGeoItemClass() {
@@ -120,6 +137,8 @@ public final class MCreatorTickFastPath {
     }
 
     static void resetForTest() {
+        inkArenaVersionState = 0;
+        mofuVersionState = 0;
         geoState = 0;
         geoItemClass = null;
     }

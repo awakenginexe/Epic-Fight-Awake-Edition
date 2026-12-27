@@ -47,6 +47,7 @@ class AccessoriesAndCuriosFastPathTest {
         TickGuards.setModVersionsForTest(null);
         AccessoriesFastPath.resetForTest();
         CuriosIcarusFastPath.resetForTest();
+        SophisticatedBackpacksFastPath.resetForTest();
     }
 
     @Test
@@ -141,6 +142,64 @@ class AccessoriesAndCuriosFastPathTest {
         int before = CuriosIcarusFastPath.generation();
         ClientLifecycle.clearNowForTest();
         assertNotEquals(before, CuriosIcarusFastPath.generation());
+    }
+
+    @Test
+    void accessoriesRenderLayerEmptyCheckRespectsUiFlagsAndCosmetics() {
+        FakeStack ring = new FakeStack("ring", 1, false, false, 0);
+        List<List<FakeStack>> allEmpty = List.of(List.of(EMPTY, EMPTY), List.of(EMPTY));
+        List<List<FakeStack>> hasItem = List.of(List.of(EMPTY), List.of(ring));
+
+        assertTrue(AccessoriesFastPath.isAllEmptyForRenderLayer(false, false, false, true, allEmpty, FakeStack::isEmpty));
+        assertTrue(AccessoriesFastPath.isAllEmptyForRenderLayer(false, false, false, true, null, FakeStack::isEmpty));
+        assertFalse(AccessoriesFastPath.isAllEmptyForRenderLayer(true, false, false, true, allEmpty, FakeStack::isEmpty));
+        assertFalse(AccessoriesFastPath.isAllEmptyForRenderLayer(false, true, false, true, allEmpty, FakeStack::isEmpty));
+        assertFalse(AccessoriesFastPath.isAllEmptyForRenderLayer(false, false, true, true, allEmpty, FakeStack::isEmpty));
+        assertFalse(AccessoriesFastPath.isAllEmptyForRenderLayer(false, false, false, false, allEmpty, FakeStack::isEmpty));
+        assertFalse(AccessoriesFastPath.isAllEmptyForRenderLayer(false, false, false, true, hasItem, FakeStack::isEmpty));
+    }
+
+    @Test
+    void curiosEmptyStateClassifierDistinguishesAllEmptyCosmeticsEquippedAndCustomHandlers() {
+        FakeStack item = new FakeStack("charm", 1, false, false, 0);
+        List<List<FakeStack>> empty = List.of(List.of(EMPTY, EMPTY));
+        List<List<FakeStack>> filled = List.of(List.of(EMPTY, item));
+
+        assertEquals(CuriosIcarusFastPath.STATE_ALL_EMPTY,
+                CuriosIcarusFastPath.classifyEmptyState(true, empty, empty, true, FakeStack::isEmpty));
+        assertEquals(CuriosIcarusFastPath.STATE_EQUIPPED_EMPTY,
+                CuriosIcarusFastPath.classifyEmptyState(true, empty, filled, true, FakeStack::isEmpty));
+        assertEquals(CuriosIcarusFastPath.STATE_NON_EMPTY,
+                CuriosIcarusFastPath.classifyEmptyState(true, filled, empty, true, FakeStack::isEmpty));
+        assertEquals(CuriosIcarusFastPath.STATE_NON_EMPTY,
+                CuriosIcarusFastPath.classifyEmptyState(false, empty, empty, true, FakeStack::isEmpty));
+        assertEquals(CuriosIcarusFastPath.STATE_NON_EMPTY,
+                CuriosIcarusFastPath.classifyEmptyState(true, empty, empty, false, FakeStack::isEmpty));
+    }
+
+    @Test
+    void curiosEventHandlerAllowlistMatchesPinnedAllTheLeaksVersionOnly() {
+        TickGuards.setModVersionsForTest(java.util.Map.of("alltheleaks", "1.1.4+1.20.1-forge"));
+        assertEquals(Set.of("dev.uncandango.alltheleaks.mixin.core.main.CuriosEventHandlerMixin"),
+                CuriosIcarusFastPath.allowedCuriosEventHandlerHooks());
+
+        TickGuards.setModVersionsForTest(java.util.Map.of("alltheleaks", "1.1.5+1.20.1-forge"));
+        assertTrue(CuriosIcarusFastPath.allowedCuriosEventHandlerHooks().isEmpty());
+
+        TickGuards.setModVersionsForTest(java.util.Map.of());
+        assertTrue(CuriosIcarusFastPath.allowedCuriosEventHandlerHooks().isEmpty());
+    }
+
+    @Test
+    void sophisticatedBackpacksEmptyCheckCoversKnownAndUnknownHandlers() {
+        List<String> standard = List.of("armor", "accessories", "curios");
+        assertTrue(SophisticatedBackpacksFastPath.canReturnEmptyRendered(standard, false, true, true));
+        assertFalse(SophisticatedBackpacksFastPath.canReturnEmptyRendered(standard, true, true, true));
+        assertFalse(SophisticatedBackpacksFastPath.canReturnEmptyRendered(standard, false, false, true));
+        assertFalse(SophisticatedBackpacksFastPath.canReturnEmptyRendered(standard, false, true, false));
+        assertFalse(SophisticatedBackpacksFastPath.canReturnEmptyRendered(
+                List.of("armor", "custom_addon", "curios"), false, true, true));
+        assertFalse(SophisticatedBackpacksFastPath.canReturnEmptyRendered(null, false, true, true));
     }
 
     @Test

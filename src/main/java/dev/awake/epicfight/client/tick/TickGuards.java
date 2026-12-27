@@ -284,6 +284,10 @@ public final class TickGuards {
         renderThreadCheck = check;
     }
 
+    static boolean hasTestVersionOverrides() {
+        return modVersionOverridesForTest != null;
+    }
+
     static void setModVersionsForTest(Map<String, String> overrides) {
         modVersionOverridesForTest = overrides;
     }

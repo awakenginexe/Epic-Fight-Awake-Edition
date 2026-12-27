@@ -12,6 +12,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import yesman.epicfight.api.client.model.Mesh;
 import yesman.epicfight.api.client.model.SkinnedMesh;
+import yesman.epicfight.api.client.model.rebake.RebakedMesh;
 import yesman.epicfight.api.model.Armature;
 import yesman.epicfight.api.utils.math.OpenMatrix4f;
 
@@ -23,7 +24,8 @@ abstract class CpuSkinningMixin {
                                    Armature armature, OpenMatrix4f[] poses, CallbackInfo callback) {
         Class<?> meshType = getClass();
         if (drawing == Mesh.DrawingFunction.NEW_ENTITY && RenderSystem.isOnRenderThread()
-                && (meshType == SkinnedMesh.class || meshType.getPackageName().equals("yesman.epicfight.client.mesh"))
+                && (meshType == SkinnedMesh.class || meshType == RebakedMesh.class
+                        || meshType.getPackageName().equals("yesman.epicfight.client.mesh"))
                 && CpuSkinning.draw((SkinnedMesh) (Object) this, stack, consumer, drawing, light, r, g, b, a,
                         overlay, armature, poses)) {
             callback.cancel();

@@ -11,6 +11,7 @@ import dev.awake.epicfight.client.DistantMobCompatibility;
 import dev.awake.epicfight.client.FeedbackSkinning;
 import dev.awake.epicfight.client.IdleRendering;
 import dev.awake.epicfight.client.StreamDraw;
+import dev.awake.epicfight.client.VanillaPoseSyncFastPath;
 import net.minecraft.server.packs.resources.ResourceManager;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
@@ -41,6 +42,7 @@ abstract class MeshReloadMixin {
         if (config.gpuSafety) ComputePolicy.reset();
         if (config.cacheArmorTrims) ArmorTrimCache.clear();
         if (config.idleLod) IdleRendering.clear();
+        if (config.epicFightLayerFastPath) VanillaPoseSyncFastPath.clear();
         if (config.distantMobRenderer) DistantMobCompatibility.reload(resources);
     }
 }

@@ -36,6 +36,7 @@ public final class AwakeMixins implements IMixinConfigPlugin {
             case "DistantMobRenderMixin", "VisualDecorationAccess", "PatchedLayersAccess" -> config.distantMobRenderer;
             case "RetainedBodyMixin" -> config.retainedIdleGeometry;
             case "VanillaPartAccess" -> config.retainedIdleGeometry || config.reuseArmorPasses || config.compiledSkinning
+                    || config.epicFightLayerFastPath
                     || config.transformFeedbackSkinning != TransformFeedbackSkinning.OFF;
             case "ArmorPassMixin" -> config.reuseArmorPasses;
             case "MeshReloadMixin" -> config.retainedIdleGeometry || config.distantMobRenderer
@@ -58,7 +59,14 @@ public final class AwakeMixins implements IMixinConfigPlugin {
                     || config.triangleSorting || config.persistentUploads;
             case "RenderedBufferAccessMixin" -> config.persistentUploads;
             case "PatchedLayerDispatchMixin", "EntityDecorationsMixin", "WearableTextureMixin",
-                    "StuckInBodyLayerMixin", "StaticMeshInitMixin" -> config.epicFightLayerFastPath;
+                    "StuckInBodyLayerMixin", "StaticMeshInitMixin",
+                    "BodyDeformationMixin", "ModelOverlaysMixin", "ModelOverlaysRecorderMixin",
+                    "VanillaPoseSyncMixin", "ModelSnapshotMixin",
+                    "RenderEntityScopeMixin", "PlayerMirrorCacheMixin", "TemplateRigSlimMixin",
+                    "RenderLayerKeyMixin", "LivingEntityRendererLayersAccessor", "PoseStackDepthAccessor", "WornRebakerFastPathMixin",
+                    "SyncedModelLayerMixin", "PatchedItemInHandLayerMixin",
+                    "RebakedMeshAccessMixin", "ArmorRebakerFastPathMixin",
+                    "WearableItemLayerMixin" -> config.epicFightLayerFastPath;
             // equip-impl
             case "BetterCombatEquipmentMixin" -> config.betterCombatSlotGuard;
             case "ApprenticeCodexGauntletMixin", "ApprenticeCodexOverchargeMixin" -> config.apprenticeCodexGuards;
@@ -66,10 +74,12 @@ public final class AwakeMixins implements IMixinConfigPlugin {
             // sim-impl
             case "EntityDecorationsTickMixin", "AnimationPlayerTickMixin" -> config.epicFightClientTick;
             case "ClientLevelAnimateTickMixin" -> config.clientAnimateTickFastPath;
-            case "AccessoriesContainerMixin", "AccessoriesEnchantmentMixin" -> config.accessoriesClientFastPath;
+            case "AccessoriesContainerMixin", "AccessoriesEnchantmentMixin",
+                    "AccessoriesRenderLayerMixin" -> config.accessoriesClientFastPath;
             case "TravelOpticsClimbMixin", "CuriosInventoryWrapperMixin",
                     "CuriosStacksHandlerMixin", "CuriosDynamicStackMixin", "CuriosItemHandlerHookMixin",
-                    "CuriosWingCacheMixin" -> config.curiosIcarusClientFastPath;
+                    "CuriosWingCacheMixin", "KaleidoscopeTavernCuriosMixin" -> config.curiosIcarusClientFastPath;
+            case "SophisticatedBackpacksMixin" -> config.accessoriesClientFastPath && config.curiosIcarusClientFastPath;
             case "BossesUnleashedDashCapMixin" -> config.bossesUnleashedCapabilityFix;
             case "MCreatorClientTickMixin", "MofuAnimationFactoryMixin", "MofuAsteroidTickMixin" -> config.mcreatorClientTickFastPath;
             case "PehkuiScaleEntityMixin", "PehkuiScaleDataMixin", "PehkuiScaleTypeOrdinalMixin", "PehkuiScaleUtilsMixin" -> config.pehkuiClientScaleCache;

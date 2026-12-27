@@ -16,9 +16,11 @@ import net.minecraftforge.client.event.ClientPlayerNetworkEvent;
 import net.minecraftforge.event.TagsUpdatedEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
+import yesman.epicfight.api.client.model.rebake.ArmorRebaker;
 
 import java.util.Arrays;
 import java.util.Optional;
+import java.util.Set;
 
 @Mod.EventBusSubscriber(modid = AwakeEdition.ID, value = Dist.CLIENT)
 public final class ArmorTrimCache {
@@ -28,6 +30,7 @@ public final class ArmorTrimCache {
     private ArmorTrimCache() {}
 
     public static Optional<ArmorTrim> get(RegistryAccess access, ItemStack stack) {
+        if (ArmorRebaker.isCapturing()) return Optional.empty();
         CompoundTag trim = stack.getTagElement("Trim");
         if (!canonical(trim) || !stack.is(ItemTags.TRIMMABLE_ARMOR) || !RenderSystem.isOnRenderThread() || !StockCodec.SUPPORTED) {
             return ArmorTrim.getTrim(access, stack);
@@ -75,7 +78,11 @@ public final class ArmorTrimCache {
 
     private record Entry(String material, String pattern, Optional<ArmorTrim> trim) {}
 
+    static boolean stockTrimHooks(Set<String> hooks) {
+        return hooks.isEmpty() || hooks.equals(Set.of("yesman.epicfight.mixin.client.MixinArmorTrim"));
+    }
+
     private static final class StockCodec {
-        private static final boolean SUPPORTED = StockRenderTypes.stockHooks(ArmorTrim.class);
+        private static final boolean SUPPORTED = stockTrimHooks(StockRenderTypes.foreignHooks(ArmorTrim.class));
     }
 }

@@ -21,6 +21,7 @@
     "BulkVerticesProbe",
     "TriangleOrderProbe",
     "RenderOriginalModelLayerProbe",
+    "SyncedModelLayerProbe",
     "WearableItemLayerProbe",
     "PatchedItemInHandLayerProbe",
     "FullyBufferedMultiBufferSourceProbe",

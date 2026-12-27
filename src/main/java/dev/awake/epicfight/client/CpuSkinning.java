@@ -20,6 +20,7 @@ import yesman.epicfight.api.client.model.MeshPart;
 import yesman.epicfight.api.client.model.SkinnedMesh;
 import yesman.epicfight.api.client.model.StaticMesh;
 import yesman.epicfight.api.client.model.VertexBuilder;
+import yesman.epicfight.api.client.model.rebake.RebakedMesh;
 import yesman.epicfight.api.model.Armature;
 import yesman.epicfight.api.utils.math.OpenMatrix4f;
 import yesman.epicfight.main.EpicFightSharedConstants;
@@ -496,7 +497,10 @@ public final class CpuSkinning {
     }
 
     public static boolean supportsAccessors(SkinnedMesh mesh) {
-        return (mesh.getClass() == SkinnedMesh.class || INHERITED.get(mesh.getClass())) && StaticParts.SUPPORTED;
+        if (!StaticParts.SUPPORTED) return false;
+        Class<?> type = mesh.getClass();
+        if (type == RebakedMesh.class) return StaticParts.REBAKED;
+        return type == SkinnedMesh.class || INHERITED.get(type);
     }
 
     private static final ClassValue<Boolean> INHERITED = new ClassValue<>() {
@@ -518,6 +522,7 @@ public final class CpuSkinning {
                 && StockRenderTypes.stockHooks(MeshPart.class)
                 && StockRenderTypes.stockHooks(SkinnedMesh.SkinnedMeshPart.class)
                 && StockRenderTypes.stockHooks(VertexBuilder.class);
+        private static final boolean REBAKED = StockRenderTypes.stockHooks(RebakedMesh.class);
     }
 
     private static final class AtlasSupport {
@@ -533,7 +538,7 @@ public final class CpuSkinning {
         }
     }
 
-    // Uses the draw order and pose composition of Epic Fight 20.14.17's SkinnedMesh.drawPosed.
+    // Uses the draw order and pose composition of Epic Fight 20.15.5's SkinnedMesh.drawPosed.
     private void drawParts(SkinnedMesh mesh, PoseStack stack, VertexConsumer consumer, Mesh.DrawingFunction draw,
                            int light, float r, float g, float b, float a, int overlay,
                            Armature armature, OpenMatrix4f[] poses, float[] uv) {

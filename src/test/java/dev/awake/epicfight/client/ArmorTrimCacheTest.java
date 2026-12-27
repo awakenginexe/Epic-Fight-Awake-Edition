@@ -4,6 +4,8 @@ package dev.awake.epicfight.client;
 import net.minecraft.nbt.CompoundTag;
 import org.junit.jupiter.api.Test;
 
+import java.util.Set;
+
 import static org.junit.jupiter.api.Assertions.*;
 
 class ArmorTrimCacheTest {
@@ -20,5 +22,13 @@ class ArmorTrimCacheTest {
         trim.putInt("pattern", 1);
         assertFalse(ArmorTrimCache.canonical(trim));
         assertFalse(ArmorTrimCache.canonical(null));
+    }
+
+    @Test
+    void allowsUpstreamMixinArmorTrimAndRejectsUnknownHooks() {
+        assertTrue(ArmorTrimCache.stockTrimHooks(Set.of()));
+        assertTrue(ArmorTrimCache.stockTrimHooks(Set.of("yesman.epicfight.mixin.client.MixinArmorTrim")));
+        assertFalse(ArmorTrimCache.stockTrimHooks(Set.of("yesman.epicfight.mixin.client.MixinArmorTrim", "com.example.OtherTrim")));
+        assertFalse(ArmorTrimCache.stockTrimHooks(Set.of("unknown")));
     }
 }

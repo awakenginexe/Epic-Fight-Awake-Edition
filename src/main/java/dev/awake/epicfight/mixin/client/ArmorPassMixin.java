@@ -4,6 +4,7 @@ package dev.awake.epicfight.mixin.client;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.PoseStack;
 import dev.awake.epicfight.client.CpuSkinning;
+import dev.awake.epicfight.client.LayerFastPath;
 import net.minecraft.client.model.HumanoidModel;
 import net.minecraft.client.model.Model;
 import net.minecraft.client.renderer.MultiBufferSource;
@@ -22,6 +23,7 @@ import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import yesman.epicfight.api.client.model.SkinnedMesh;
+import yesman.epicfight.api.client.model.rebake.RebakedMesh;
 import yesman.epicfight.api.utils.math.OpenMatrix4f;
 import yesman.epicfight.client.renderer.patched.layer.WearableItemLayer;
 import yesman.epicfight.world.capabilities.entitypatch.LivingEntityPatch;
@@ -61,6 +63,12 @@ abstract class ArmorPassMixin {
         Class<?> type = item.getClass();
         boolean repeated = type == DyeableArmorItem.class || type == ArmorItem.class
                 && (stack.getTagElement("Trim") != null || stack.isEnchanted());
-        CpuSkinning.setArmorPassMesh(!firstPersonModel && model == vanillaModel && repeated ? callback.getReturnValue() : null);
+        SkinnedMesh mesh = callback.getReturnValue();
+        boolean eligible = mesh instanceof RebakedMesh rebaked
+                ? LayerFastPath.isArmorPassEligible(firstPersonModel, model == vanillaModel, repeated, true,
+                        rebaked.hasVertexTints(), rebaked.extraPasses().size(), rebaked.capturedPasses().size())
+                : LayerFastPath.isArmorPassEligible(firstPersonModel, model == vanillaModel, repeated, false,
+                        false, 0, 0);
+        CpuSkinning.setArmorPassMesh(eligible ? mesh : null);
     }
 }

@@ -202,7 +202,7 @@ def main():
     p.add_argument('--addon', action='append', type=Path, default=[], help='Install the same addon on server and clients')
     p.add_argument('--duel', action='store_true', help='Have the two players attack each other')
     p.add_argument('--weapon', default='minecraft:iron_sword')
-    p.add_argument('--official', type=Path, default=client.ROOT / '.local/epic-fight-20.14.17-mc1.20.1-forge.jar')
+    p.add_argument('--official', type=Path, default=client.ROOT / '.local/epic-fight-20.15.5-mc1.20.1-forge.jar')
     p.add_argument('--probe', type=Path, default=client.ROOT / 'benchmarks/harness/build/libs/awake-benchmark-probe.jar')
     p.add_argument('--java', type=Path, default=client.JAVA)
     p.add_argument('--forge-root', type=Path, default=client.ROOT / '.local/forge-client')

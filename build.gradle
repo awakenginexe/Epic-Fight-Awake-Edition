@@ -3,7 +3,7 @@ plugins {
 }
 
 group = 'dev.awake.epicfight'
-version = '0.21.1-alpha'
+version = '0.22.0-alpha'
 
 java.toolchain.languageVersion = JavaLanguageVersion.of(17)
 
@@ -52,7 +52,7 @@ repositories {
 
 dependencies {
     minecraft 'net.minecraftforge:forge:1.20.1-47.4.28'
-    implementation fg.deobf('maven.modrinth:epic-fight:KEBfkBat')
+    implementation fg.deobf('maven.modrinth:epic-fight:IZROQFu7')
 
     testImplementation 'org.junit.jupiter:junit-jupiter:5.10.2'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher:1.10.2'

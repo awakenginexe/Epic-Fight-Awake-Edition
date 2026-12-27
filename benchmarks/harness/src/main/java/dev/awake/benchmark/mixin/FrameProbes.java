@@ -174,7 +174,16 @@ abstract class RenderOriginalModelLayerProbe {
 }
 
 @Pseudo
-@Mixin(targets = "yesman.epicfight.client.renderer.patched.layer.WearableItemLayer", remap = false, priority = 400)
+@Mixin(targets = "yesman.epicfight.client.renderer.patched.layer.SyncedModelLayer", remap = false, priority = 1500)
+abstract class SyncedModelLayerProbe {
+    @Inject(method = "renderLayer", at = @At("HEAD"), require = 0)
+    private void awakebench$enterORIGINAL(CallbackInfo ci) { FrameProfile.ORIGINAL.enter(); }
+    @Inject(method = "renderLayer", at = @At("RETURN"), require = 0)
+    private void awakebench$leaveORIGINAL(CallbackInfo ci) { FrameProfile.ORIGINAL.leave(); }
+}
+
+@Pseudo
+@Mixin(targets = "yesman.epicfight.client.renderer.patched.layer.WearableItemLayer", remap = false, priority = 1500)
 abstract class WearableItemLayerProbe {
     @Inject(method = "renderLayer", at = @At("HEAD"), require = 0)
     private void awakebench$enterARMOR(CallbackInfo ci) { FrameProfile.ARMOR.enter(); }

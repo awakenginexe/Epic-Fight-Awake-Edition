@@ -9,7 +9,7 @@ An unofficial performance addon for [Epic Fight](https://github.com/Antikythera-
 | Minecraft | 1.20.1 |
 | Forge | 47.4.x (tested with 47.4.28) |
 | Java | 17 |
-| [Epic Fight](https://modrinth.com/mod/epic-fight/version/KEBfkBat) | 20.14.17 |
+| [Epic Fight](https://modrinth.com/mod/epic-fight/version/IZROQFu7) | 20.15.5 |
 
 1. Download the mod JAR from [Releases](https://github.com/awakenginexe/Epic-Fight-Awake-Edition/releases). Alpha builds are marked as pre-releases.
 2. Put the Awake and Epic Fight JARs in the same Forge instance’s `mods` folder. Remove older copies of Awake.
@@ -38,7 +38,7 @@ The Oculus 1.8.0 compatibility fix restores armor trim draw order. Some Travel O
 
 Use Java 17 and run `./gradlew clean build` on Linux or macOS, or `gradlew.bat clean build` on Windows. The mod JAR is in `build/libs/`.
 
-To release a version, update `version` in `build.gradle`, commit the change and push a matching tag such as `v0.21.1-alpha`. GitHub Actions builds and tests the mod, then attaches the JAR and SHA-256 checksum to a GitHub release. A version with a hyphen is marked as a pre-release.
+To release a version, update `version` in `build.gradle`, commit the change and push a matching tag such as `v0.22.0-alpha`. GitHub Actions builds and tests the mod, then attaches the JAR and SHA-256 checksum to a GitHub release. A version with a hyphen is marked as a pre-release.
 
 ## License
 

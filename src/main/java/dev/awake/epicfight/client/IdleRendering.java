@@ -112,11 +112,13 @@ public final class IdleRendering {
 
         int tick = entity.tickCount;
         int rootId = armature.rootJoint.getId();
+        boolean mirrored = patch.isMirrorMode();
         float elapsed = patch.getClientAnimator().baseLayer.animationPlayer.getElapsedTime();
         Sample sample = SAMPLES.computeIfAbsent(armature, key -> new Sample());
         boolean continuous = sample.entityId == entity.getId() && sample.clip == clip
                 && sample.age == age && sample.root == armature.getPoseMatrices()[rootId]
                 && sample.head == entity.yHeadRot - entity.yBodyRot && sample.pitch == entity.getXRot()
+                && sameMirrorState(sample.mirrored, mirrored)
                 && elapsed >= sample.elapsed;
         if (continuous && reuseWithin(tick, sample.tick, age, elapsed, sample.elapsed)
                 && sameSamplingWindow(sample.tick, tick, age, entity.getId())) {
@@ -142,6 +144,7 @@ public final class IdleRendering {
         sample.entityId = entity.getId();
         sample.tick = tick;
         sample.elapsed = elapsed;
+        sample.mirrored = mirrored;
         sample.root = armature.getPoseMatrices()[rootId];
     }
 
@@ -169,8 +172,10 @@ public final class IdleRendering {
             sample.blend = new InterpolatedPose(poses.length);
             SAMPLES.put(armature, sample);
         }
+        boolean mirrored = patch.isMirrorMode();
         boolean sameClip = sample.clip == clip && sample.entityId == entity.getId()
-                && sample.head == head && sample.pitch == pitch;
+                && sample.head == head && sample.pitch == pitch
+                && sameMirrorState(sample.mirrored, mirrored);
         int tick = entity.tickCount;
         boolean cached = sameClip && sample.tick == tick && sample.begin == begin && sample.elapsed == end;
         if (!cached) {
@@ -193,6 +198,7 @@ public final class IdleRendering {
             sample.elapsed = end;
             sample.head = head;
             sample.pitch = pitch;
+            sample.mirrored = mirrored;
         }
         if (!sample.blend.apply(poses, delta)) return false;
         sample.root = poses[armature.rootJoint.getId()];
@@ -221,6 +227,14 @@ public final class IdleRendering {
         return (provider == Meshes.BIPED || provider == Meshes.ALEX || provider == Meshes.BIPED_OLD_TEX
                 || provider == Meshes.SKELETON || provider == Meshes.SPIDER || provider == Meshes.IRON_GOLEM)
                 && mesh == provider.get();
+    }
+
+    static boolean sameMirrorState(boolean cachedMirrored, boolean currentMirrored) {
+        return cachedMirrored == currentMirrored;
+    }
+
+    static boolean eligibleAnimatorState(boolean switchingHands) {
+        return !switchingHands;
     }
 
     static boolean reuseWithin(int tick, int lastTick, int maxAge, float elapsed, float lastElapsed) {
@@ -259,6 +273,9 @@ public final class IdleRendering {
         if (state.inaction() || state.attacking()) return null;
 
         ClientAnimator animator = patch.getClientAnimator();
+        if (animator instanceof ClientAnimatorAccess access && !eligibleAnimatorState(access.awake$isSwitchingHands())) {
+            return null;
+        }
         if (animator.baseLayer.getNextAnimation() != null || player.isReversed()) return null;
         for (Layer.Priority layer : LAYERS) {
             if (!animator.getCompositeLayer(layer).isOff()) return null;
@@ -287,6 +304,7 @@ public final class IdleRendering {
         int tick;
         int age, draws;
         boolean retain;
+        boolean mirrored;
         float elapsed;
         float begin, head, pitch;
         OpenMatrix4f root;

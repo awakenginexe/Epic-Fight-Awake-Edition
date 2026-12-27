@@ -493,6 +493,41 @@ class CpuSkinningTest {
         }
     }
 
+    @Test
+    @SuppressWarnings("unchecked")
+    void rebakedMeshStaticPartDefinitionIsAcceptedAndDynamicOrTintedIsHandled() throws Exception {
+        var staticDef = new yesman.epicfight.api.client.model.rebake.RebakedPartDefinition("body", null, null);
+        var dynamicDef = new yesman.epicfight.api.client.model.rebake.RebakedPartDefinition("flap", null, OpenMatrix4f::new);
+        assertTrue(RetainedGeometry.isStaticTrace(staticDef.getModelPartAnimationProvider()));
+        assertFalse(RetainedGeometry.isStaticTrace(dynamicDef.getModelPartAnimationProvider()));
+
+        VertexBuilder a = new VertexBuilder(0, 0, 0);
+        VertexBuilder b = new VertexBuilder(1, 1, 1);
+        Map<String, Number[]> arrays = Map.of(
+                "positions", new Number[]{0F, 1F, 0F, 1F, 0F, 0F},
+                "normals", new Number[]{0F, 1F, 0F, 0F, 0F, 1F},
+                "uvs", new Number[]{0F, 0F, 1F, 1F},
+                "weights", new Number[]{1F},
+                "vcounts", new Number[]{1, 1},
+                "vindices", new Number[]{0, 0, 0, 0}
+        );
+        yesman.epicfight.api.client.model.rebake.RebakedMesh staticRebaked =
+                new yesman.epicfight.api.client.model.rebake.RebakedMesh(arrays, Map.of(staticDef, List.of(a, b, a)), null, null);
+        yesman.epicfight.api.client.model.rebake.RebakedMesh dynamicRebaked =
+                new yesman.epicfight.api.client.model.rebake.RebakedMesh(arrays, Map.of(dynamicDef, List.of(a, b, a)), null, null);
+        var tracer = yesman.epicfight.api.client.model.MeshPart.class.getDeclaredField("vanillaPartTracer");
+        tracer.setAccessible(true);
+        RetainedGeometry layouts = new RetainedGeometry(part -> {
+            try {
+                return RetainedGeometry.isStaticTrace((java.util.function.Supplier<OpenMatrix4f>) tracer.get(part));
+            } catch (IllegalAccessException e) {
+                throw new AssertionError(e);
+            }
+        });
+        assertNotNull(layouts.layout(staticRebaked));
+        assertNull(layouts.layout(dynamicRebaked));
+    }
+
     private static void compareWithRetained(SkinnedMesh mesh, Armature armature, OpenMatrix4f[] poses,
                                              PoseStack camera, RetainedGeometry cache, int entity, int light) {
         List<List<Number>> original = new ArrayList<>();
@@ -508,7 +543,7 @@ class CpuSkinningTest {
         assertEquals(original, compiled);
     }
 
-    // Reference loop from Epic Fight 20.14.17, with headless scratch arrays in place of its GL buffer owner's fields.
+    // Reference loop from Epic Fight 20.15.5, with headless scratch arrays in place of its GL buffer owner's fields.
     static void drawReference(SkinnedMesh mesh, PoseStack stack, Mesh.DrawingFunction draw,
                               Armature armature, OpenMatrix4f[] poses) {
         OpenMatrix4f[] bound = OpenMatrix4f.allocateMatrixArray(poses.length);

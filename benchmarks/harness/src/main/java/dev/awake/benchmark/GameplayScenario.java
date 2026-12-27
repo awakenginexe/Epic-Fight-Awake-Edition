@@ -51,7 +51,8 @@ import java.util.concurrent.TimeUnit;
 
 final class GameplayScenario {
     private enum Step {
-        EQUIPMENT, VANILLA, TRIM_INVENTORY, PLAIN, REMOVED, IRON, REEQUIP, TRIM_RELOAD, BATTLE, ATTACK, HIT, TRAVEL, INVENTORY, TRAVEL_USE, REMOVE, DEATH, RESPAWN,
+        EQUIPMENT, VANILLA, TRIM_INVENTORY, PLAIN, REMOVED, IRON, REEQUIP, TRIM_RELOAD, BATTLE, ATTACK, HIT,
+        OFFHAND_MIRROR, OFFHAND_ATTACK, OFFHAND_HIT, TRAVEL, INVENTORY, TRAVEL_USE, REMOVE, DEATH, RESPAWN,
         TELEPORT, NETHER, OVERWORLD, RELOAD, LEAVE, REJOIN, REJOIN_BATTLE, REJOIN_HIT, DONE
     }
 
@@ -237,12 +238,47 @@ final class GameplayScenario {
                     if (!failures.isEmpty()) throw new IllegalStateException("Trim check failures: " + failures);
                     return true;
                 }
+                firstHitDelay = -1;
+                nearHits = distantHits = 0;
+                nearDamage = 0;
+                run(mc, serverPlayer -> {
+                    near.setHealth(near.getMaxHealth());
+                    serverPlayer.setItemSlot(EquipmentSlot.MAINHAND, ItemStack.EMPTY);
+                    serverPlayer.setItemSlot(EquipmentSlot.OFFHAND, new ItemStack(Items.IRON_SWORD));
+                });
+                advance(Step.OFFHAND_MIRROR);
+            }
+            case OFFHAND_MIRROR -> {
+                if (!player.getMainHandItem().isEmpty() || !player.getOffhandItem().is(Items.IRON_SWORD) || age < 25) return false;
+                if (getPatch == null) getPatch = Class.forName("yesman.epicfight.world.capabilities.EpicFightCapabilities")
+                        .getMethod("getPlayerPatch", Player.class);
+                Object patch = getPatch.invoke(null, player);
+                boolean mirrored = (boolean) patch.getClass().getMethod("isMirrorMode").invoke(patch);
+                boolean canAttack = (boolean) patch.getClass().getMethod("canPlayAttackAnimation").invoke(patch);
+                if ((!mirrored || !canAttack) && age < 60) return false;
+                checks.put("offhand_mirror_mode", mirrored);
+                if (!mirrored) failures.add("Offhand sword did not enter mirror mode");
+                mc.options.setCameraType(CameraType.THIRD_PERSON_FRONT);
+                shot("offhand-mirror");
+                advance(Step.OFFHAND_ATTACK);
+            }
+            case OFFHAND_ATTACK -> {
+                if (age < 10) return false;
+                mc.options.setCameraType(CameraType.THIRD_PERSON_BACK);
+                attack(player);
+                advance(Step.OFFHAND_HIT);
+            }
+            case OFFHAND_HIT -> {
+                if (age == 5) shot("offhand-attack");
+                if (age < 26 || nearHits == 0 && age < 100) return false;
+                verifyAttack("offhand_mirror_combat");
                 run(mc, serverPlayer -> {
                     near.setInvulnerable(true);
                     near.setNoAi(false);
                     near.setTarget(serverPlayer);
                     if (TRAVEL_ARMOR != null) serverPlayer.setItemSlot(EquipmentSlot.CHEST, new ItemStack(TRAVEL_ARMOR));
                     if (TRAVEL_WEAPON != null) serverPlayer.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(TRAVEL_WEAPON));
+                    serverPlayer.setItemSlot(EquipmentSlot.OFFHAND, new ItemStack(Items.SHIELD));
                     equipAccessory(serverPlayer, TRAVEL_RING == null ? ItemStack.EMPTY : new ItemStack(TRAVEL_RING));
                     scale(serverPlayer, 1.25F);
                 });
@@ -253,6 +289,10 @@ final class GameplayScenario {
                 if (age < 100) return false;
                 if (TRAVEL_ARMOR != null && !player.getItemBySlot(EquipmentSlot.CHEST).is(TRAVEL_ARMOR)) return false;
                 if (TRAVEL_WEAPON != null && !player.getMainHandItem().is(TRAVEL_WEAPON)) return false;
+                Object patch = getPatch.invoke(null, player);
+                boolean stillMirrored = (boolean) patch.getClass().getMethod("isMirrorMode").invoke(patch);
+                checks.put("offhand_mirror_cleared", !stillMirrored);
+                if (stillMirrored) failures.add("Mirror mode did not clear after restoring mainhand weapon and shield");
                 checks.put("travel_equipment_synced", TRAVEL_ARMOR != null && TRAVEL_WEAPON != null);
                 checks.put("pehkui_travel_scale", scale(player, 0));
                 mc.options.setCameraType(CameraType.THIRD_PERSON_BACK);

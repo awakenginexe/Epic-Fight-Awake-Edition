@@ -206,8 +206,10 @@ public final class TranslucentBatch {
                     || TranslucentBatch.class.getClassLoader().getResource("net/optifine/Config.class") != null) return false;
             boolean embeddium = version(mods, "embeddium", "0.3.31");
             boolean modernFix = version(mods, "modernfix", "5.28.9");
+            boolean epicFight20155 = version(mods, "epicfight", "20.15.5");
             for (String name : StockRenderTypes.foreignHooks(BufferBuilder.class)) {
                 if (name.equals("yesman.epicfight.mixin.client.MixinBufferBuilder")
+                        || (epicFight20155 && name.equals("yesman.epicfight.mixin.client.MixinBufferBuilderIris"))
                         || (embeddium && EMBEDDIUM.contains(name))
                         || (modernFix && name.equals("org.embeddedt.modernfix.common.mixin.bugfix.buffer_builder_leak.BufferBuilderMixin"))) continue;
                 AwakeConfig.LOGGER.info("Indexed translucent geometry unavailable with buffer mixin {}", name);

@@ -7,6 +7,7 @@ import org.junit.jupiter.api.Test;
 import java.util.Random;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -85,5 +86,76 @@ final class TriangleCenterTest {
                 TriangleCenter.depthBits(2, 2, 2, 2, 2, 2, 2, 2, 2));
         assertTrue(TriangleCenter.depthBits(Float.NaN, 0, 0, 1, 0, 0, 0, 1, 0) >= 0x7f800000);
         assertTrue(TriangleCenter.depthBits(Float.POSITIVE_INFINITY, 0, 0, 1, 0, 0, 0, 1, 0) >= 0x7f800000);
+    }
+
+    @Test
+    void depthBitsMatchExactSqrtAcrossRandomNearTiesOverflowAndNonFinite() {
+        Random random = new Random(20_15_50);
+        Vector3f tmp = new Vector3f();
+        for (int i = 0; i < 20_000; i++) {
+            float x0 = (random.nextFloat() - 0.5F) * 128, y0 = (random.nextFloat() - 0.5F) * 128, z0 = (random.nextFloat() - 0.5F) * 128;
+            float x1 = (random.nextFloat() - 0.5F) * 128, y1 = (random.nextFloat() - 0.5F) * 128, z1 = (random.nextFloat() - 0.5F) * 128;
+            float x2 = (random.nextFloat() - 0.5F) * 128, y2 = (random.nextFloat() - 0.5F) * 128, z2 = (random.nextFloat() - 0.5F) * 128;
+            TriangleCenter.sortingPoint(tmp, x0, y0, z0, x1, y1, z1, x2, y2, z2);
+            assertEquals(TranslucentBatch.depthBits(tmp.x, tmp.y, tmp.z),
+                    TriangleCenter.depthBits(x0, y0, z0, x1, y1, z1, x2, y2, z2));
+        }
+
+        // Near-tie edge lengths differing by 1..8 ULPs around several scales
+        for (float base : new float[]{1.0F, 2.0F, 4.0F, 1.0E-18F, 1.0E18F, Float.MIN_NORMAL}) {
+            float ulp = Math.ulp(base);
+            for (int d1 = -8; d1 <= 8; d1++) {
+                for (int d2 = -8; d2 <= 8; d2++) {
+                    float a = base;
+                    float b = base + d1 * ulp;
+                    float c = base + d2 * ulp;
+                    assertDepthBitsMatch(0, 0, 0, a, 0, 0, 0, b, 0);
+                    assertDepthBitsMatch(0, 0, 0, a, 0, 0, 0, b, c);
+                    assertDepthBitsMatch(0, 0, 0, a, c, 0, b, 0, 0);
+                }
+            }
+        }
+
+        // Exact ties: equilateral, isosceles right, degenerate coincident vertices
+        float h = (float) (Math.sqrt(3.0) * 0.5);
+        assertDepthBitsMatch(0, 0, 0, 1, 0, 0, 0.5F, h, 0);
+        assertDepthBitsMatch(0, 0, 0, 1, 0, 0, 0, 1, 0);
+        assertDepthBitsMatch(3, -2, 5, 3, -2, 5, 3, -2, 5);
+        assertDepthBitsMatch(0, 0, 0, 1, 0, 0, 1, 0, 0);
+
+        // Squared-length overflow and non-finite coordinates in each vertex
+        assertDepthBitsMatch(0, 0, 0, 1.0E20F, 0, 0, 0, 1.0E20F, 0);
+        assertDepthBitsMatch(0, 0, 0, 1.0E20F, 0, 0, 0, 1.0F, 0);
+        assertDepthBitsMatch(1.0E20F, 0, 0, 0, 1.0E20F, 0, 0, 0, 1.0E20F);
+        float[] specials = {Float.NaN, Float.POSITIVE_INFINITY, Float.NEGATIVE_INFINITY};
+        for (float s : specials) {
+            assertDepthBitsMatch(s, 0, 0, 1, 0, 0, 0, 1, 0);
+            assertDepthBitsMatch(0, 0, 0, s, 0, 0, 0, 1, 0);
+            assertDepthBitsMatch(0, 0, 0, 1, 0, 0, s, 1, 0);
+            assertDepthBitsMatch(0, s, 0, 1, 0, 0, 0, 1, 0);
+            assertDepthBitsMatch(0, 0, 0, 1, 0, s, 0, 1, 0);
+            assertDepthBitsMatch(0, 0, 0, 1, 0, 0, 0, 1, s);
+        }
+    }
+
+    private static void assertDepthBitsMatch(float x0, float y0, float z0, float x1, float y1, float z1,
+                                             float x2, float y2, float z2) {
+        Vector3f tmp = TriangleCenter.sortingPoint(x0, y0, z0, x1, y1, z1, x2, y2, z2);
+        assertEquals(TranslucentBatch.depthBits(tmp.x, tmp.y, tmp.z),
+                TriangleCenter.depthBits(x0, y0, z0, x1, y1, z1, x2, y2, z2));
+    }
+
+    @Test
+    void acceptsEpicFight20155BufferBuilderHooksAndRejectsUnknown() {
+        assertTrue(TriangleCenter.stockBuilderHooks(java.util.Set.of("yesman.epicfight.mixin.client.MixinBufferBuilder")));
+        assertTrue(TriangleCenter.stockBuilderHooks(java.util.Set.of(
+                "yesman.epicfight.mixin.client.MixinBufferBuilder",
+                "yesman.epicfight.mixin.client.MixinBufferBuilderIris")));
+        assertFalse(TriangleCenter.stockBuilderHooks(java.util.Set.of()));
+        assertFalse(TriangleCenter.stockBuilderHooks(java.util.Set.of(
+                "yesman.epicfight.mixin.client.MixinBufferBuilderIris")));
+        assertFalse(TriangleCenter.stockBuilderHooks(java.util.Set.of(
+                "yesman.epicfight.mixin.client.MixinBufferBuilder",
+                "com.example.ForeignBufferMixin")));
     }
 }

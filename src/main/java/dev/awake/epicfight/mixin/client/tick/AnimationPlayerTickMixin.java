@@ -57,7 +57,10 @@ abstract class AnimationPlayerTickMixin {
         }
 
         float totalTime = playAnim.getTotalTime();
-        if (this.elapsedTime > totalTime) {
+        if (playAnim.isRepeat() && totalTime <= 0.0F) {
+            this.prevElapsedTime = 0.0F;
+            this.elapsedTime = 0.0F;
+        } else if (this.elapsedTime > totalTime) {
             if (playAnim.isRepeat()) {
                 this.prevElapsedTime = this.prevElapsedTime - totalTime;
                 this.elapsedTime %= totalTime;

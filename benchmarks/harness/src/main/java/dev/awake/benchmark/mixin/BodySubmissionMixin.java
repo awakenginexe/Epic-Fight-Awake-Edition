@@ -18,7 +18,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 abstract class BodySubmissionMixin {
     // After the non-cancelled body draw, before decoration overlays and armor layers.
     @Inject(method = "render(Lnet/minecraft/world/entity/LivingEntity;Lyesman/epicfight/world/capabilities/entitypatch/LivingEntityPatch;Lnet/minecraft/client/renderer/entity/LivingEntityRenderer;Lnet/minecraft/client/renderer/MultiBufferSource;Lcom/mojang/blaze3d/vertex/PoseStack;IF)V",
-            at = @At(value = "INVOKE", shift = At.Shift.AFTER,
+            at = @At(value = "INVOKE", shift = At.Shift.AFTER, ordinal = 0,
                     target = "Lyesman/epicfight/api/client/model/SkinnedMesh;draw(Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;Lnet/minecraft/client/renderer/RenderType;IFFFFILyesman/epicfight/api/model/Armature;[Lyesman/epicfight/api/utils/math/OpenMatrix4f;)V"))
     private void awakebench$submitted(LivingEntity actor, @Coerce Object patch, LivingEntityRenderer<?, ?> renderer,
                                       MultiBufferSource buffers, PoseStack pose, int light, float partialTick, CallbackInfo ci) {

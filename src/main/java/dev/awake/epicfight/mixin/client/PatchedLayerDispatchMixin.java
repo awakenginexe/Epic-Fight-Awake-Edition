@@ -1,28 +1,131 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package dev.awake.epicfight.mixin.client;
 
+import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.blaze3d.vertex.PoseStack;
 import dev.awake.epicfight.client.LayerFastPath;
+import dev.awake.epicfight.client.SyncedModelLayerFastPath;
+import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.entity.EntityRendererProvider;
+import net.minecraft.client.renderer.entity.LivingEntityRenderer;
+import net.minecraft.client.renderer.entity.layers.RenderLayer;
 import net.minecraft.client.renderer.texture.OverlayTexture;
+import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
+import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.Redirect;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
+import yesman.epicfight.api.utils.math.OpenMatrix4f;
 import yesman.epicfight.client.renderer.patched.entity.PatchedLivingEntityRenderer;
+import yesman.epicfight.client.renderer.patched.layer.PatchedLayer;
+import yesman.epicfight.client.renderer.patched.layer.SyncedModelLayer;
 import yesman.epicfight.world.capabilities.entitypatch.EntityDecorations;
 import yesman.epicfight.world.capabilities.entitypatch.LivingEntityPatch;
 
+import java.util.List;
+import java.util.Map;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 import java.util.stream.Stream;
 
 @Mixin(value = PatchedLivingEntityRenderer.class, remap = false)
 abstract class PatchedLayerDispatchMixin {
+    @Shadow @Final protected Map<Class<?>, PatchedLayer<?, ?, ?, ?>> patchedLayers;
+    @Shadow @Final private static Map<Class<?>, Supplier<PatchedLayer<?, ?, ?, ?>>> CLAIMED;
+    @Shadow protected abstract PatchedLayer<?, ?, ?, ?> handlerFor(Class<?> layerClass);
+
+    @Unique private List<? extends RenderLayer<?, ?>> awake$initLayers;
+    @Unique private List<? extends RenderLayer<?, ?>> awake$renderLayers;
+    @Unique private SyncedModelLayerFastPath.BatchFrame awake$prevBatch;
+
+    @Inject(method = "initLayerLast", at = @At("HEAD"))
+    private void awake$captureInitLayers(EntityRendererProvider.Context context, EntityType<?> entityType,
+                                         CallbackInfoReturnable<?> cir) {
+        Object raw = entityType == EntityType.PLAYER
+                ? context.getEntityRenderDispatcher().getSkinMap().get("default")
+                : context.getEntityRenderDispatcher().renderers.get(entityType);
+        awake$initLayers = raw instanceof LivingEntityRendererLayersAccessor accessor ? accessor.awake$layers() : null;
+    }
+
+    @Inject(method = "initLayerLast", at = @At("RETURN"))
+    private void awake$clearInitLayers(CallbackInfoReturnable<?> cir) {
+        awake$initLayers = null;
+    }
+
+    @Redirect(method = "initLayerLast", at = @At(value = "INVOKE",
+            target = "Lyesman/epicfight/client/renderer/patched/entity/PatchedLivingEntityRenderer;handlerFor(Ljava/lang/Class;)Lyesman/epicfight/client/renderer/patched/layer/PatchedLayer;"))
+    private PatchedLayer<?, ?, ?, ?> awake$isolateInitHandler(PatchedLivingEntityRenderer<?, ?, ?, ?, ?> self,
+                                                              Class<?> layerClass) {
+        return awake$resolveLayer(layerClass, awake$initLayers);
+    }
+
+    @Inject(method = "renderLayer", at = @At("HEAD"))
+    private void awake$enterLayerBatch(LivingEntityRenderer<?, ?> renderer, LivingEntityPatch<?> patch,
+                                       LivingEntity entity, OpenMatrix4f[] poses, MultiBufferSource buffer,
+                                       PoseStack poseStack, int packedLight, float partialTicks, CallbackInfo ci) {
+        awake$renderLayers = ((LivingEntityRendererLayersAccessor) renderer).awake$layers();
+        if (RenderSystem.isOnRenderThread()) {
+            awake$prevBatch = SyncedModelLayerFastPath.beginBatch(poseStack);
+        }
+    }
+
+    @Inject(method = "renderLayer", at = @At("RETURN"))
+    private void awake$leaveLayerBatch(CallbackInfo ci) {
+        awake$renderLayers = null;
+        if (RenderSystem.isOnRenderThread()) {
+            SyncedModelLayerFastPath.BatchFrame prev = awake$prevBatch;
+            awake$prevBatch = null;
+            SyncedModelLayerFastPath.endBatch(prev);
+        }
+    }
+
     // Keep the iterator and lookups live so earlier callbacks can change later dispatch.
     @Redirect(method = "renderLayer", at = @At(value = "INVOKE",
             target = "Ljava/lang/Class;isAnonymousClass()Z"), require = 0)
     private boolean awake$cachedAnonymousCheck(Class<?> type) {
         return LayerFastPath.isAnonymous(type);
+    }
+
+    @Redirect(method = "renderLayer", at = @At(value = "INVOKE",
+            target = "Lyesman/epicfight/client/renderer/patched/entity/PatchedLivingEntityRenderer;handlerFor(Ljava/lang/Class;)Lyesman/epicfight/client/renderer/patched/layer/PatchedLayer;"))
+    private PatchedLayer<?, ?, ?, ?> awake$isolateRenderHandler(PatchedLivingEntityRenderer<?, ?, ?, ?, ?> self,
+                                                                Class<?> layerClass) {
+        return awake$resolveLayer(layerClass, awake$renderLayers);
+    }
+
+    @SuppressWarnings({"rawtypes", "unchecked"})
+    @Redirect(method = "renderLayer", at = @At(value = "INVOKE",
+            target = "Lyesman/epicfight/client/renderer/patched/layer/PatchedLayer;renderLayer(Lnet/minecraft/world/entity/LivingEntity;Lyesman/epicfight/world/capabilities/entitypatch/LivingEntityPatch;Lnet/minecraft/client/renderer/entity/layers/RenderLayer;Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;I[Lyesman/epicfight/api/utils/math/OpenMatrix4f;FFFF)V"))
+    private void awake$flushBatchBeforePatchedLayer(PatchedLayer handler, LivingEntity entity,
+                                                    LivingEntityPatch patch, RenderLayer layer,
+                                                    PoseStack poseStack, MultiBufferSource buffer,
+                                                    int packedLight, OpenMatrix4f[] poses,
+                                                    float bob, float yRot, float xRot, float partialTicks) {
+        if (RenderSystem.isOnRenderThread() && handler.getClass() != SyncedModelLayer.class) {
+            SyncedModelLayerFastPath.flushBatch(poseStack);
+        }
+        handler.renderLayer(entity, patch, layer, poseStack, buffer, packedLight, poses, bob, yRot, xRot, partialTicks);
+    }
+
+    @Unique
+    private PatchedLayer<?, ?, ?, ?> awake$resolveLayer(Class<?> layerClass,
+                                                        List<? extends RenderLayer<?, ?>> vanillaLayers) {
+        PatchedLayer<?, ?, ?, ?> cached = patchedLayers.get(layerClass);
+        if (cached != null) {
+            return cached;
+        }
+        if (LayerFastPath.shouldIsolateInheritedHandLayer(layerClass, patchedLayers, CLAIMED, vanillaLayers)) {
+            SyncedModelLayer<?, ?, ?> fallback = new SyncedModelLayer<>();
+            patchedLayers.put(layerClass, fallback);
+            return fallback;
+        }
+        return handlerFor(layerClass);
     }
 
     @Inject(method = "getOverlayCoord", at = @At("HEAD"), cancellable = true, require = 0)

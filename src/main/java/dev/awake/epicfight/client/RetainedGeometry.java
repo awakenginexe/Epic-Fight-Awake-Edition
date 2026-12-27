@@ -6,6 +6,7 @@ import it.unimi.dsi.fastutil.objects.Reference2ObjectLinkedOpenHashMap;
 import yesman.epicfight.api.client.model.SkinnedMesh;
 import yesman.epicfight.api.client.model.SkinnedMesh.SkinnedMeshPart;
 import yesman.epicfight.api.client.model.VertexBuilder;
+import yesman.epicfight.api.client.model.rebake.RebakedPartDefinition;
 import yesman.epicfight.api.client.model.transformer.VanillaModelTransformer.VanillaMeshPartDefinition;
 import yesman.epicfight.api.model.Armature;
 import yesman.epicfight.api.utils.math.OpenMatrix4f;
@@ -29,6 +30,8 @@ final class RetainedGeometry {
     static final int MAX_MESHES = 16;
     private static final Class<?> STATIC_PART_TRACE =
             VanillaMeshPartDefinition.of("body").getModelPartAnimationProvider().getClass();
+    private static final Class<?> REBAKED_STATIC_PART_TRACE =
+            new RebakedPartDefinition("body", null, null).getModelPartAnimationProvider().getClass();
     private final Entry[] entries = new Entry[SLOT_COUNT];
     private final Reference2ObjectLinkedOpenHashMap<SkinnedMesh, Layout> layouts = new Reference2ObjectLinkedOpenHashMap<>(MAX_MESHES);
     private final Predicate<SkinnedMeshPart> staticPart;
@@ -38,7 +41,7 @@ final class RetainedGeometry {
     }
 
     static boolean isStaticTrace(Supplier<OpenMatrix4f> trace) {
-        return trace == null || trace.getClass() == STATIC_PART_TRACE;
+        return trace == null || trace.getClass() == STATIC_PART_TRACE || trace.getClass() == REBAKED_STATIC_PART_TRACE;
     }
 
     Layout layout(SkinnedMesh mesh) {
@@ -163,7 +166,7 @@ final class RetainedGeometry {
             if (mesh.canStartSoftBodySimulation()) return rejectDynamic();
             if (mesh.getMaxJointCount() >= MAX_JOINTS
                     || mesh.getAllParts().size() > 24 || mesh.positions().length > MAX_SAMPLES * 3
-                    || mesh.normals().length > MAX_SAMPLES * 3 || mesh.weights().length > MAX_SAMPLES) return rejectSize();
+                    || mesh.normals().length > MAX_SAMPLES * 3 || mesh.weights().length > MAX_SAMPLES * MAX_INFLUENCES) return rejectSize();
             if (!finite(mesh.positions()) || !finite(mesh.normals()) || !finite(mesh.weights())) return rejectData();
             int[] counts = mesh.affectingJointCounts();
             int[][] joints = mesh.affectingJointIndices(), weights = mesh.affectingWeightIndices();

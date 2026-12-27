@@ -29,7 +29,7 @@ class TriangleOrderTest {
     void matchesStockAcrossFramesIncludingOverlapsAndChangesInDrawOrder() {
         Random random = new Random(4604);
         TriangleOrder order = new TriangleOrder();
-        for (int n : new int[]{0, 1, 236, 472, 15, 1024, 1025}) {
+        for (int n : new int[]{0, 1, 236, 472, 15, 1024, 1025, 2048}) {
             Vector3f[] centers = new Vector3f[n];
             Arrays.setAll(centers, i -> new Vector3f(i % 7, 0, random.nextFloat()));
             for (int frame = 0; frame < 32; frame++) {
@@ -56,7 +56,7 @@ class TriangleOrderTest {
         for (VertexFormat.IndexType indexType : new VertexFormat.IndexType[]{VertexFormat.IndexType.SHORT, VertexFormat.IndexType.INT}) {
             int indexBytes = indexType == VertexFormat.IndexType.SHORT ? Short.BYTES : Integer.BYTES;
             for (int base : new int[]{0, 72, 360}) {
-                for (int n : new int[]{0, 1, 2, 17, 236, 472, 1024}) {
+                for (int n : new int[]{0, 1, 2, 17, 236, 472, 1024, 2048}) {
                     int vertexBytes = n * 3 * stride;
                     int indexOffset = base + vertexBytes;
                     ByteBuffer buf = ByteBuffer.allocateDirect(indexOffset + n * 3 * indexBytes + 16).order(ByteOrder.nativeOrder());

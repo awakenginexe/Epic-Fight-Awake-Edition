@@ -30,6 +30,6 @@ side = "BOTH"
 [[dependencies.epicfight_awake]]
 modId = "epicfight"
 mandatory = true
-versionRange = "[20.14.17]"
+versionRange = "[20.15.5]"
 ordering = "AFTER"
 side = "BOTH"

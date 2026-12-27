@@ -3,12 +3,14 @@ package dev.awake.epicfight.client.tick;
 
 import dev.awake.epicfight.AwakeConfig;
 import dev.awake.epicfight.client.ClientLifecycle;
+import dev.awake.epicfight.client.StockRenderTypes;
 import net.minecraft.core.NonNullList;
 import net.minecraft.world.effect.MobEffect;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraftforge.common.util.LazyOptional;
+import net.minecraftforge.fml.ModList;
 import net.minecraftforge.items.IItemHandler;
 import net.minecraftforge.registries.RegistryObject;
 
@@ -19,6 +21,7 @@ import java.lang.reflect.Method;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -32,11 +35,24 @@ import java.util.function.Predicate;
  *   (runs inside Icarae's IcarusHelperMixin so Origins wings always take precedence).
  */
 public final class CuriosIcarusFastPath {
+    private static final String ALLTHELEAKS_CURIOS_MIXIN =
+            "dev.uncandango.alltheleaks.mixin.core.main.CuriosEventHandlerMixin";
     private static final AtomicInteger CLIENT_GENERATION = new AtomicInteger(1);
+
+    public static final byte STATE_UNKNOWN = 0;
+    public static final byte STATE_EQUIPPED_EMPTY = 1;
+    public static final byte STATE_ALL_EMPTY = 2;
+    public static final byte STATE_NON_EMPTY = 3;
+
+    private static volatile int curiosVersionState;
+    private static volatile int icarusVersionState;
+    private static volatile int travelOpticsVersionState;
+    private static volatile int kaleidoscopeTavernVersionState;
 
     private static volatile int curiosInitState;
     private static volatile int icarusInitState;
     private static volatile int travelOpticsInitState;
+    private static volatile int kaleidoscopeTavernInitState;
 
     private static volatile CuriosHandles curiosHandles;
     private static volatile TravelOpticsHandles travelOpticsHandles;
@@ -46,6 +62,7 @@ public final class CuriosIcarusFastPath {
             MethodHandle curiosGetInventory,
             MethodHandle handlerGetCurios,
             MethodHandle stacksHandlerGetStacks,
+            MethodHandle stacksHandlerGetCosmeticStacks,
             MethodHandle stacksHandlerGetSlots,
             MethodHandle stacksHandlerGetCachedModifiers,
             Class<?> dynamicStackHandlerClass,
@@ -74,6 +91,14 @@ public final class CuriosIcarusFastPath {
         void awake$setCachedWingSlot(int slot);
     }
 
+    /** Duck interface for per-wrapper client emptiness state invalidated with {@link #CLIENT_GENERATION}. */
+    public interface EmptyCacheHolder {
+        int awake$getEmptyCacheGen();
+        void awake$setEmptyCacheGen(int gen);
+        byte awake$getEmptyState();
+        void awake$setEmptyState(byte state);
+    }
+
     /** Testable abstraction of a Curios slot handler for differential tests. */
     public interface CurioSlotHandlerView {
         String id();
@@ -93,15 +118,53 @@ public final class CuriosIcarusFastPath {
     }
 
     public static boolean isCuriosVersionCompatible() {
-        return TickGuards.modVersionMatches("curios", "5.14.1");
+        if (TickGuards.hasTestVersionOverrides()) {
+            return TickGuards.modVersionMatches("curios", "5.14.1");
+        }
+        int state = curiosVersionState;
+        if (state != 0) return state == 1;
+        boolean ok = TickGuards.modVersionMatches("curios", "5.14.1");
+        if (ModList.get() != null) curiosVersionState = ok ? 1 : -1;
+        return ok;
     }
 
     public static boolean isIcarusVersionCompatible() {
-        return TickGuards.modVersionMatches("icarus", "2.14.1");
+        if (TickGuards.hasTestVersionOverrides()) {
+            return TickGuards.modVersionMatches("icarus", "2.14.1");
+        }
+        int state = icarusVersionState;
+        if (state != 0) return state == 1;
+        boolean ok = TickGuards.modVersionMatches("icarus", "2.14.1");
+        if (ModList.get() != null) icarusVersionState = ok ? 1 : -1;
+        return ok;
     }
 
     public static boolean isTravelOpticsVersionCompatible() {
-        return TickGuards.modVersionMatches("traveloptics", "6.3.0");
+        if (TickGuards.hasTestVersionOverrides()) {
+            return TickGuards.modVersionMatches("traveloptics", "6.3.0");
+        }
+        int state = travelOpticsVersionState;
+        if (state != 0) return state == 1;
+        boolean ok = TickGuards.modVersionMatches("traveloptics", "6.3.0");
+        if (ModList.get() != null) travelOpticsVersionState = ok ? 1 : -1;
+        return ok;
+    }
+
+    public static boolean isKaleidoscopeTavernVersionCompatible() {
+        if (TickGuards.hasTestVersionOverrides()) {
+            return TickGuards.modVersionMatches("kaleidoscope_tavern", "1.2.0");
+        }
+        int state = kaleidoscopeTavernVersionState;
+        if (state != 0) return state == 1;
+        boolean ok = TickGuards.modVersionMatches("kaleidoscope_tavern", "1.2.0");
+        if (ModList.get() != null) kaleidoscopeTavernVersionState = ok ? 1 : -1;
+        return ok;
+    }
+
+    static Set<String> allowedCuriosEventHandlerHooks() {
+        return TickGuards.modVersionMatches("alltheleaks", "1.1.4")
+                ? Set.of(ALLTHELEAKS_CURIOS_MIXIN)
+                : Set.of();
     }
 
     private static boolean ensureCuriosBound() {
@@ -125,13 +188,20 @@ public final class CuriosIcarusFastPath {
                 || eventHandlerClass == null || dynHandler == null || wrapperClass == null) {
             return false;
         }
-        if (!TickGuards.foreignHooksAllowed(eventHandlerClass, Set.of())
+        Set<String> allowedEventHooks = allowedCuriosEventHandlerHooks();
+        if (!TickGuards.foreignHooksAllowed(eventHandlerClass, allowedEventHooks)
                 || !TickGuards.foreignHooksAllowed(wrapperClass, Set.of())) {
+            AwakeConfig.LOGGER.info(
+                    "Keeping stock Curios/Icarus paths for hooks: eventHandler={}, wrapper={}, allowedEventHooks={}",
+                    StockRenderTypes.foreignHooks(eventHandlerClass),
+                    StockRenderTypes.foreignHooks(wrapperClass),
+                    allowedEventHooks);
             return false;
         }
         Method mGetInv = TickGuards.findMethod(apiClass, new Class<?>[]{LivingEntity.class}, "getCuriosInventory");
         Method mGetCurios = TickGuards.findMethod(itemHandlerClass, new Class<?>[0], "getCurios");
         Method mGetStacks = TickGuards.findMethod(stacksHandlerClass, new Class<?>[0], "getStacks");
+        Method mGetCosmeticStacks = TickGuards.findMethod(stacksHandlerClass, new Class<?>[0], "getCosmeticStacks");
         Method mGetSlots = TickGuards.findMethod(stacksHandlerClass, new Class<?>[0], "getSlots");
         Method mGetCachedMods = TickGuards.findMethod(stacksHandlerClass, new Class<?>[0], "getCachedModifiers");
         Field fWearer = TickGuards.findField(wrapperClass, "wearer");
@@ -139,6 +209,7 @@ public final class CuriosIcarusFastPath {
         MethodHandle mhGetInv = TickGuards.unreflectExact(mGetInv, MethodType.methodType(Object.class, LivingEntity.class));
         MethodHandle mhGetCurios = TickGuards.unreflectExact(mGetCurios, MethodType.methodType(Object.class, Object.class));
         MethodHandle mhGetStacks = TickGuards.unreflectExact(mGetStacks, MethodType.methodType(Object.class, Object.class));
+        MethodHandle mhGetCosmeticStacks = TickGuards.unreflectExact(mGetCosmeticStacks, MethodType.methodType(Object.class, Object.class));
         MethodHandle mhGetSlots = TickGuards.unreflectExact(mGetSlots, MethodType.methodType(int.class, Object.class));
         MethodHandle mhGetCachedMods = TickGuards.unreflectExact(mGetCachedMods, MethodType.methodType(Object.class, Object.class));
         MethodHandle mhWearer = TickGuards.unreflectGetterExact(fWearer, MethodType.methodType(Object.class, Object.class));
@@ -146,15 +217,18 @@ public final class CuriosIcarusFastPath {
         if (!TickGuards.methodNotHookedByForeign(stockStacksHandler, Set.of(), "getCachedModifiers")) {
             stockStacksHandler = null;
         }
-        if (mhGetInv == null || mhGetCurios == null || mhGetStacks == null || mhGetSlots == null
-                || mhGetCachedMods == null || mhWearer == null) {
+        if (mhGetInv == null || mhGetCurios == null || mhGetStacks == null || mhGetCosmeticStacks == null
+                || mhGetSlots == null || mhGetCachedMods == null || mhWearer == null) {
+            AwakeConfig.LOGGER.info("Keeping stock Curios/Icarus paths: required method or field handle unavailable");
             return false;
         }
 
         curiosHandles = new CuriosHandles(
-                mhGetInv, mhGetCurios, mhGetStacks, mhGetSlots, mhGetCachedMods, dynHandler,
+                mhGetInv, mhGetCurios, mhGetStacks, mhGetCosmeticStacks, mhGetSlots, mhGetCachedMods, dynHandler,
                 mhWearer, mhCuriosField, stockStacksHandler
         );
+        AwakeConfig.LOGGER.info("Verified Curios/Icarus fast paths (alltheleaks={})",
+                !allowedEventHooks.isEmpty());
         return true;
     }
 
@@ -188,6 +262,160 @@ public final class CuriosIcarusFastPath {
         }
         travelOpticsInitState = ok ? 1 : -1;
         return ok;
+    }
+
+    private static boolean ensureKaleidoscopeTavernBound() {
+        int state = kaleidoscopeTavernInitState;
+        if (state != 0) return state == 1;
+        boolean ok = false;
+        if (!AwakeConfig.INSTANCE.tickReflectionHandles || !isKaleidoscopeTavernVersionCompatible()) {
+            AwakeConfig.LOGGER.info("Keeping stock Kaleidoscope Tavern StringLights path: version or handle toggle mismatch");
+        } else if (!ensureCuriosBound()) {
+            AwakeConfig.LOGGER.info("Keeping stock Kaleidoscope Tavern StringLights path: Curios fast path unavailable");
+        } else {
+            Class<?> compatClass = TickGuards.loadClass("com.github.ysbbbbbb.kaleidoscopetavern.compat.curios.CuriosCompatInner");
+            if (compatClass != null && TickGuards.foreignHooksAllowed(compatClass, Set.of())) {
+                ok = true;
+                AwakeConfig.LOGGER.info("Verified Kaleidoscope Tavern StringLights empty-Curios fast path");
+            } else {
+                AwakeConfig.LOGGER.info("Keeping stock Kaleidoscope Tavern StringLights path: hooks={}",
+                        compatClass == null ? "missing" : StockRenderTypes.foreignHooks(compatClass));
+            }
+        }
+        kaleidoscopeTavernInitState = ok ? 1 : -1;
+        return ok;
+    }
+
+    // ---- Curios empty-inventory cache & Kaleidoscope Tavern fast path ----
+
+    public static boolean isClientEquippedEmpty(Object wrapper) {
+        byte state = clientEmptyState(wrapper);
+        return state == STATE_EQUIPPED_EMPTY || state == STATE_ALL_EMPTY;
+    }
+
+    public static boolean isClientCuriosEquippedEmpty(LivingEntity entity) {
+        if (!AwakeConfig.diagnosticEnabled(AwakeConfig.TICK_CURIOS_ICARUS)) return false;
+        if (entity == null || !TickGuards.isClientRenderThread(entity) || !ensureCuriosBound()) {
+            return false;
+        }
+        CuriosHandles h = curiosHandles;
+        if (h == null) return false;
+        try {
+            Object rawLazy = h.curiosGetInventory().invokeExact(entity);
+            if (!(rawLazy instanceof LazyOptional<?> lazyInv)) return false;
+            Object handler = lazyInv.orElse(null);
+            if (handler == null) return true;
+            return isClientEquippedEmpty(handler);
+        } catch (Throwable error) {
+            return false;
+        }
+    }
+
+    public static boolean isClientCuriosAllEmptyForStringLights(LivingEntity entity) {
+        if (!AwakeConfig.diagnosticEnabled(AwakeConfig.TICK_CURIOS_ICARUS)) return false;
+        if (entity == null || !TickGuards.isClientRenderThread(entity) || !ensureKaleidoscopeTavernBound()) {
+            return false;
+        }
+        CuriosHandles h = curiosHandles;
+        if (h == null) return false;
+        try {
+            Object rawLazy = h.curiosGetInventory().invokeExact(entity);
+            if (!(rawLazy instanceof LazyOptional<?> lazyInv)) return false;
+            Object handler = lazyInv.orElse(null);
+            if (handler == null) return true;
+            return clientEmptyState(handler) == STATE_ALL_EMPTY;
+        } catch (Throwable error) {
+            kaleidoscopeTavernInitState = -1;
+            return false;
+        }
+    }
+
+    static byte clientEmptyState(Object wrapper) {
+        if (!AwakeConfig.diagnosticEnabled(AwakeConfig.TICK_CURIOS_ICARUS)) return STATE_NON_EMPTY;
+        if (wrapper == null || !TickGuards.isOnRenderThread() || !ensureCuriosBound()) return STATE_NON_EMPTY;
+        if (!(wrapper instanceof EmptyCacheHolder cache)) return STATE_NON_EMPTY;
+        CuriosHandles h = curiosHandles;
+        if (h == null || h.wrapperCuriosField() == null || h.stockStacksHandlerClass() == null
+                || h.dynamicStackHandlerClass() == null) {
+            return STATE_NON_EMPTY;
+        }
+        int gen = CLIENT_GENERATION.get();
+        if (cache.awake$getEmptyCacheGen() == gen) {
+            return cache.awake$getEmptyState();
+        }
+        try {
+            Object rawWearer = h.wrapperWearerField().invokeExact(wrapper);
+            if (!(rawWearer instanceof LivingEntity wearer) || !TickGuards.isClientRenderThread(wearer)) {
+                return STATE_NON_EMPTY;
+            }
+            Object rawMap = h.wrapperCuriosField().invokeExact(wrapper);
+            if (!(rawMap instanceof Map<?, ?> curios)
+                    || (curios.getClass() != LinkedHashMap.class && curios.getClass() != HashMap.class)) {
+                return STATE_NON_EMPTY;
+            }
+            Class<?> stockHandler = h.stockStacksHandlerClass();
+            Class<?> stockDyn = h.dynamicStackHandlerClass();
+            boolean anyCosmetic = false;
+            for (Object handler : curios.values()) {
+                if (handler == null || handler.getClass() != stockHandler) return STATE_NON_EMPTY;
+                Object rawStacks = h.stacksHandlerGetStacks().invokeExact(handler);
+                Object rawCosmetics = h.stacksHandlerGetCosmeticStacks().invokeExact(handler);
+                if (rawStacks == null || rawStacks.getClass() != stockDyn
+                        || rawCosmetics == null || rawCosmetics.getClass() != stockDyn) {
+                    return STATE_NON_EMPTY;
+                }
+                IItemHandler stacks = (IItemHandler) rawStacks;
+                for (int i = 0, slots = stacks.getSlots(); i < slots; i++) {
+                    if (!stacks.getStackInSlot(i).isEmpty()) {
+                        cache.awake$setEmptyState(STATE_NON_EMPTY);
+                        cache.awake$setEmptyCacheGen(gen);
+                        return STATE_NON_EMPTY;
+                    }
+                }
+                if (!anyCosmetic) {
+                    IItemHandler cosmetics = (IItemHandler) rawCosmetics;
+                    for (int i = 0, slots = cosmetics.getSlots(); i < slots; i++) {
+                        if (!cosmetics.getStackInSlot(i).isEmpty()) {
+                            anyCosmetic = true;
+                            break;
+                        }
+                    }
+                }
+            }
+            byte state = anyCosmetic ? STATE_EQUIPPED_EMPTY : STATE_ALL_EMPTY;
+            cache.awake$setEmptyState(state);
+            cache.awake$setEmptyCacheGen(gen);
+            return state;
+        } catch (Throwable error) {
+            return STATE_NON_EMPTY;
+        }
+    }
+
+    static <S> byte classifyEmptyState(boolean stockMap,
+                                       Iterable<? extends List<S>> equippedGroups,
+                                       Iterable<? extends List<S>> cosmeticGroups,
+                                       boolean allHandlersStock,
+                                       Predicate<S> isEmpty) {
+        if (!stockMap || !allHandlersStock) return STATE_NON_EMPTY;
+        if (equippedGroups != null) {
+            for (List<S> group : equippedGroups) {
+                if (group == null) return STATE_NON_EMPTY;
+                for (int i = 0, size = group.size(); i < size; i++) {
+                    S stack = group.get(i);
+                    if (stack != null && !isEmpty.test(stack)) return STATE_NON_EMPTY;
+                }
+            }
+        }
+        if (cosmeticGroups != null) {
+            for (List<S> group : cosmeticGroups) {
+                if (group == null) return STATE_NON_EMPTY;
+                for (int i = 0, size = group.size(); i < size; i++) {
+                    S stack = group.get(i);
+                    if (stack != null && !isEmpty.test(stack)) return STATE_EQUIPPED_EMPTY;
+                }
+            }
+        }
+        return STATE_ALL_EMPTY;
     }
 
     public static boolean isDynamicStackHandler(Object handler) {
@@ -412,9 +640,14 @@ public final class CuriosIcarusFastPath {
     }
 
     static void resetForTest() {
+        curiosVersionState = 0;
+        icarusVersionState = 0;
+        travelOpticsVersionState = 0;
+        kaleidoscopeTavernVersionState = 0;
         curiosInitState = 0;
         icarusInitState = 0;
         travelOpticsInitState = 0;
+        kaleidoscopeTavernInitState = 0;
         curiosHandles = null;
         travelOpticsHandles = null;
         wingItemClass = null;

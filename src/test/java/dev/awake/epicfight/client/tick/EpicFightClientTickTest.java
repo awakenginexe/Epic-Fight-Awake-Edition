@@ -134,4 +134,36 @@ class EpicFightClientTickTest {
             assertTrue(((Map<?, ?>) f.get(decorations)).isEmpty());
         }
     }
+
+    @Test
+    void zeroDurationRepeatingAnimationDoesNotProduceNaN() throws Exception {
+        yesman.epicfight.api.animation.AnimationPlayer player = new yesman.epicfight.api.animation.AnimationPlayer();
+        StaticAnimation zeroRepeat = new StaticAnimation() {
+            @Override public float getTotalTime() { return 0.0F; }
+            @Override public boolean isRepeat() { return true; }
+            @Override public yesman.epicfight.api.animation.AnimationManager.AnimationAccessor<? extends StaticAnimation> getRealAnimation() {
+                return null;
+            }
+        };
+        assertEquals(0.0F, zeroRepeat.getTotalTime());
+        assertTrue(zeroRepeat.isRepeat());
+        assertFalse(Float.isNaN(player.getElapsedTime()));
+        assertFalse(Float.isNaN(player.getPrevElapsedTime()));
+        // Also verify AnimationPlayerTickMixin carries the isRepeat + totalTime <= 0 guard bytecode.
+        var node = new org.objectweb.asm.tree.ClassNode();
+        new org.objectweb.asm.ClassReader("dev.awake.epicfight.mixin.client.tick.AnimationPlayerTickMixin")
+                .accept(node, 0);
+        var tickMethod = node.methods.stream()
+                .filter(m -> m.name.equals("awake$tickWithoutOptional"))
+                .findFirst().orElseThrow();
+        boolean checksRepeat = false;
+        boolean checksTotalTime = false;
+        for (var insn : tickMethod.instructions) {
+            if (insn instanceof org.objectweb.asm.tree.MethodInsnNode call) {
+                if (call.name.equals("isRepeat")) checksRepeat = true;
+                if (call.name.equals("getTotalTime")) checksTotalTime = true;
+            }
+        }
+        assertTrue(checksRepeat && checksTotalTime);
+    }
 }

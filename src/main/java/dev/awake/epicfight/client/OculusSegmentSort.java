@@ -18,6 +18,7 @@ import java.util.function.BiPredicate;
 public final class OculusSegmentSort {
     private static final String SEGMENT = "net.irisshaders.batchedentityrendering.impl.SegmentedBufferBuilder";
     private static final String EPIC = "yesman.epicfight.mixin.client.MixinBufferBuilder";
+    private static final String EPIC_IRIS = "yesman.epicfight.mixin.client.MixinBufferBuilderIris";
     private static final Set<String> OCULUS = Set.of(
             "net.irisshaders.iris.mixin.vertices.MixinBufferBuilder",
             "net.irisshaders.iris.mixin.vertices.block_rendering.MixinBufferBuilder_SeparateAo",
@@ -123,6 +124,7 @@ public final class OculusSegmentSort {
     private static boolean supported(BiPredicate<String, String> hasVersion, String name) {
         return switch (name) {
             case EPIC -> true;
+            case EPIC_IRIS -> hasVersion.test("epicfight", "20.15.5");
             case "org.embeddedt.modernfix.common.mixin.bugfix.buffer_builder_leak.BufferBuilderMixin" ->
                     hasVersion.test("modernfix", "5.27.91") || hasVersion.test("modernfix", "5.28.9");
             case "net.raphimc.immediatelyfast.injection.mixins.core.MixinBufferBuilder" ->

@@ -2,17 +2,22 @@
 package dev.awake.epicfight.client.tick;
 
 import dev.awake.epicfight.AwakeConfig;
+import net.minecraft.client.Minecraft;
 import net.minecraft.world.Container;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.enchantment.Enchantment;
 import net.minecraft.world.item.enchantment.EnchantmentHelper;
+import net.minecraftforge.fml.ModList;
 
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodType;
+import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Predicate;
 
 /**
  * Client-only fast paths for Accessories 1.0.0-beta49+1.20.1:
@@ -30,9 +35,12 @@ public final class AccessoriesFastPath {
             "io.wispforest.accessories.mixin.EnchantmentHelperMixin"
     );
 
+    private static volatile int versionState;
     private static volatile int initState;
+    private static volatile int renderInitState;
     private static volatile int enchantCompatState;
     private static volatile Handles handles;
+    private static volatile RenderHandles renderHandles;
     private static volatile Class<?> accessoryNestClass;
 
     private record Handles(
@@ -42,11 +50,29 @@ public final class AccessoriesFastPath {
             MethodHandle apiGetAccessory
     ) {}
 
+    private record RenderHandles(
+            MethodHandle containerGetCosmetics,
+            Class<?> screenClass,
+            MethodHandle isRenderingUi,
+            MethodHandle collectPositions,
+            Map<?, ?> notVeryNicePositions
+    ) {}
+
     private AccessoriesFastPath() {}
 
     public static boolean isVersionCompatible() {
-        return TickGuards.modVersionMatches("accessories",
+        if (TickGuards.hasTestVersionOverrides()) {
+            return TickGuards.modVersionMatches("accessories",
+                    "1.0.0-beta49+1.20.1", "1.0.0-beta.49+1.20.1", "1.0.0-beta49", "1.0.0-beta.49");
+        }
+        int state = versionState;
+        if (state != 0) return state == 1;
+        boolean ok = TickGuards.modVersionMatches("accessories",
                 "1.0.0-beta49+1.20.1", "1.0.0-beta.49+1.20.1", "1.0.0-beta49", "1.0.0-beta.49");
+        if (ModList.get() != null) {
+            versionState = ok ? 1 : -1;
+        }
+        return ok;
     }
 
     private static boolean ensureBound() {
@@ -95,6 +121,137 @@ public final class AccessoriesFastPath {
         }
         handles = new Handles(mhCapGet, mhGetContainers, mhGetAccessories, mhGetAccessory);
         accessoryNestClass = nestClass;
+        return true;
+    }
+
+    private static boolean ensureRenderLayerBound() {
+        int state = renderInitState;
+        if (state != 0) return state == 1;
+        boolean ok = bindRenderLayerHandles();
+        renderInitState = ok ? 1 : -1;
+        return ok;
+    }
+
+    private static boolean bindRenderLayerHandles() {
+        if (!ensureBound()) return false;
+        Class<?> containerClass = TickGuards.loadClass("io.wispforest.accessories.api.AccessoriesContainer");
+        Class<?> renderLayerClass = TickGuards.loadClass("io.wispforest.accessories.client.AccessoriesRenderLayer");
+        Class<?> screenClass = TickGuards.loadClass("io.wispforest.accessories.client.gui.AccessoriesScreen");
+        if (containerClass == null || renderLayerClass == null || screenClass == null) return false;
+        if (!TickGuards.foreignHooksAllowed(renderLayerClass, Set.of())
+                || !TickGuards.foreignHooksAllowed(screenClass, Set.of())) {
+            return false;
+        }
+        Method mGetCosmetics = TickGuards.findMethod(containerClass, new Class<?>[0], "getCosmeticAccessories");
+        Field fRenderingUi = TickGuards.findField(screenClass, "IS_RENDERING_UI_ENTITY");
+        Field fCollectPositions = TickGuards.findField(screenClass, "COLLECT_ACCESSORY_POSITIONS");
+        Field fPositions = TickGuards.findField(screenClass, "NOT_VERY_NICE_POSITIONS");
+        MethodHandle mhGetCosmetics = TickGuards.unreflectExact(mGetCosmetics,
+                MethodType.methodType(Object.class, Object.class));
+        MethodHandle mhRenderingUi = TickGuards.unreflectGetterExact(fRenderingUi,
+                MethodType.methodType(boolean.class));
+        MethodHandle mhCollectPositions = TickGuards.unreflectGetterExact(fCollectPositions,
+                MethodType.methodType(boolean.class));
+        MethodHandle mhPositions = TickGuards.unreflectGetterExact(fPositions,
+                MethodType.methodType(Object.class));
+        if (mhGetCosmetics == null || mhRenderingUi == null || mhCollectPositions == null || mhPositions == null) {
+            return false;
+        }
+        try {
+            Object rawPositions = mhPositions.invokeExact();
+            if (!(rawPositions instanceof Map<?, ?> positionsMap)) return false;
+            renderHandles = new RenderHandles(mhGetCosmetics, screenClass, mhRenderingUi, mhCollectPositions, positionsMap);
+            return true;
+        } catch (Throwable error) {
+            return false;
+        }
+    }
+
+    public static boolean isClientAccessoriesEmpty(LivingEntity entity) {
+        if (!AwakeConfig.diagnosticEnabled(AwakeConfig.TICK_ACCESSORIES)) return false;
+        if (entity == null || !TickGuards.isClientRenderThread(entity) || !ensureBound()) {
+            return false;
+        }
+        Handles h = handles;
+        if (h == null) return false;
+        try {
+            Object capability = h.capabilityGet().invokeExact(entity);
+            if (capability == null) return true;
+            Object rawMap = h.capabilityGetContainers().invokeExact(capability);
+            if (!(rawMap instanceof Map<?, ?> containers)) return false;
+            for (Object containerObj : containers.values()) {
+                if (containerObj == null) continue;
+                Object rawAccessories = h.containerGetAccessories().invokeExact(containerObj);
+                if (!(rawAccessories instanceof Container accessories)) return false;
+                for (int i = 0, size = accessories.getContainerSize(); i < size; i++) {
+                    if (!accessories.getItem(i).isEmpty()) return false;
+                }
+            }
+            return true;
+        } catch (Throwable error) {
+            return false;
+        }
+    }
+
+    public static boolean canSkipEmptyRenderLayer(LivingEntity entity) {
+        if (!AwakeConfig.diagnosticEnabled(AwakeConfig.TICK_ACCESSORIES)) return false;
+        if (entity == null || !TickGuards.isClientRenderThread(entity) || !ensureRenderLayerBound()) {
+            return false;
+        }
+        Handles h = handles;
+        RenderHandles rh = renderHandles;
+        if (h == null || rh == null) return false;
+        try {
+            if (rh.screenClass().isInstance(Minecraft.getInstance().screen)
+                    || (boolean) rh.isRenderingUi().invokeExact()
+                    || (boolean) rh.collectPositions().invokeExact()
+                    || !rh.notVeryNicePositions().isEmpty()) {
+                return false;
+            }
+            Object capability = h.capabilityGet().invokeExact(entity);
+            if (capability == null) return true;
+            Object rawMap = h.capabilityGetContainers().invokeExact(capability);
+            if (!(rawMap instanceof Map<?, ?> containers)) return false;
+            for (Object containerObj : containers.values()) {
+                if (containerObj == null) continue;
+                Object rawAccessories = h.containerGetAccessories().invokeExact(containerObj);
+                Object rawCosmetics = rh.containerGetCosmetics().invokeExact(containerObj);
+                if (!(rawAccessories instanceof Container accessories)
+                        || !(rawCosmetics instanceof Container cosmetics)) {
+                    return false;
+                }
+                for (int i = 0, size = accessories.getContainerSize(); i < size; i++) {
+                    if (!accessories.getItem(i).isEmpty()) return false;
+                }
+                for (int i = 0, size = cosmetics.getContainerSize(); i < size; i++) {
+                    if (!cosmetics.getItem(i).isEmpty()) return false;
+                }
+            }
+            return true;
+        } catch (Throwable error) {
+            renderInitState = -1;
+            renderHandles = null;
+            return false;
+        }
+    }
+
+    static <S> boolean isAllEmptyForRenderLayer(boolean accessoriesScreenOpen,
+                                                boolean renderingUi,
+                                                boolean collectingPositions,
+                                                boolean positionsMapEmpty,
+                                                Iterable<? extends List<S>> accessoriesAndCosmetics,
+                                                Predicate<S> isEmpty) {
+        if (accessoriesScreenOpen || renderingUi || collectingPositions || !positionsMapEmpty) {
+            return false;
+        }
+        if (accessoriesAndCosmetics == null) return true;
+        for (List<S> container : accessoriesAndCosmetics) {
+            if (container == null) return false;
+            for (int i = 0, size = container.size(); i < size; i++) {
+                S stack = container.get(i);
+                if (stack != null && !isEmpty.test(stack)) return false;
+            }
+        }
         return true;
     }
 
@@ -197,9 +354,12 @@ public final class AccessoriesFastPath {
     }
 
     static void resetForTest() {
+        versionState = 0;
         initState = 0;
+        renderInitState = 0;
         enchantCompatState = 0;
         handles = null;
+        renderHandles = null;
         accessoryNestClass = null;
     }
 }

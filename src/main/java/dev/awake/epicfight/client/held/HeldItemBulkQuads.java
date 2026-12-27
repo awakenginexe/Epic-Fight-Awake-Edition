@@ -216,7 +216,7 @@ public final class HeldItemBulkQuads {
                 Set<String> builderHooks = StockRenderTypes.foreignHooks(BufferBuilder.class);
                 if (unvalidatedShaderMod || !oculusOk
                         || !modVersion(mods, "fabric_renderer_indigo", "1.5.3+b5b2da4177")
-                        || !modVersion(mods, "epicfight", "20.14.17")
+                        || !modVersion(mods, "epicfight", "20.15.5")
                         || !knownHooks(hooks)
                         || (!hooks.isEmpty() && !modVersion(mods, "embeddium", "0.3.31"))
                         || !OculusSegmentSort.supportedBuilderHooks((id, version) -> modVersion(mods, id, version), builderHooks)

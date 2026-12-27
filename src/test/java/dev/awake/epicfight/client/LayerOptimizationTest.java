@@ -65,15 +65,21 @@ class LayerOptimizationTest {
     @Test
     void layerAndWave0MixinsDeclareExpectedHooksAndPriorities() throws Exception {
         ClassNode dispatch = readMixin("dev.awake.epicfight.mixin.client.PatchedLayerDispatchMixin");
-        assertEquals(List.of("awake$cachedAnonymousCheck"), dispatch.methods.stream()
-                .filter(method -> {
-                    var redirect = Annotations.getVisible(method, Redirect.class);
-                    var inject = Annotations.getVisible(method, Inject.class);
-                    return (redirect != null && Annotations.getValue(redirect, "method", false).contains("renderLayer"))
-                            || (inject != null && Annotations.getValue(inject, "method", false).contains("renderLayer"));
-                })
-                .map(method -> method.name)
-                .toList(), "Epic Fight must own the live renderLayer loop and its map lookups");
+        assertEquals(List.of(
+                        "awake$enterLayerBatch",
+                        "awake$leaveLayerBatch",
+                        "awake$cachedAnonymousCheck",
+                        "awake$isolateRenderHandler",
+                        "awake$flushBatchBeforePatchedLayer"),
+                dispatch.methods.stream()
+                        .filter(method -> {
+                            var redirect = Annotations.getVisible(method, Redirect.class);
+                            var inject = Annotations.getVisible(method, Inject.class);
+                            return (redirect != null && Annotations.getValue(redirect, "method", false).contains("renderLayer"))
+                                    || (inject != null && Annotations.getValue(inject, "method", false).contains("renderLayer"));
+                        })
+                        .map(method -> method.name)
+                        .toList(), "Epic Fight must own the live renderLayer loop and its map lookups");
         assertTrue(dispatch.methods.stream().anyMatch(m -> m.name.equals("awake$fastOverlayCoord")));
         assertTrue(dispatch.methods.stream().anyMatch(m -> m.name.equals("awake$skipEmptyOverlayStream")));
 
@@ -81,7 +87,14 @@ class LayerOptimizationTest {
         assertEquals(4, decorations.methods.stream().map(m -> Annotations.getVisible(m, Inject.class)).filter(Objects::nonNull).count());
 
         ClassNode wearable = readMixin("dev.awake.epicfight.mixin.client.WearableTextureMixin");
-        assertEquals(3, wearable.methods.stream().map(m -> Annotations.getVisible(m, Redirect.class)).filter(Objects::nonNull).count());
+        List<List<String>> wearableMethods = wearable.methods.stream()
+                .map(m -> Annotations.getVisible(m, Redirect.class))
+                .filter(Objects::nonNull)
+                .map(a -> Annotations.<List<String>>getValue(a, "method"))
+                .toList();
+        assertEquals(2, wearableMethods.size());
+        assertTrue(wearableMethods.stream().anyMatch(m -> m.contains("getArmorResource")));
+        assertTrue(wearableMethods.stream().anyMatch(m -> m.contains("withEpicFightOverride")));
 
         ClassNode stuck = readMixin("dev.awake.epicfight.mixin.client.StuckInBodyLayerMixin");
         assertTrue(stuck.methods.stream().anyMatch(m -> m.name.equals("awake$skipEmptyStuckProjectiles")));

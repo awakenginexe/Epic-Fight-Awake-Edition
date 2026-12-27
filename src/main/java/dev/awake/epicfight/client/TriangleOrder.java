@@ -12,11 +12,12 @@ import java.util.Arrays;
 
 /** Previous order is only a hint. A different mesh, view or actor in the slot is always safe. */
 public final class TriangleOrder implements VertexSorting {
-    public static final int MAX_TRIANGLES = 1024;
+    public static final int MAX_TRIANGLES = 16384;
     static final int SLOT_COUNT = 256;
     private static final TriangleOrder[] SLOTS = new TriangleOrder[SLOT_COUNT];
     private static int frame, next;
     private int[] order = new int[0];
+    private int[] depths = new int[0];
     private long[] keys = new long[0];
 
     public static VertexSorting nextDraw() {
@@ -70,13 +71,12 @@ public final class TriangleOrder implements VertexSorting {
             return false;
         }
         ensureScratch(count);
-        long baseAddress = MemoryUtil.memAddress(buffer, vertexBase);
+        long a = MemoryUtil.memAddress(buffer, vertexBase);
         int triStride = stride * 3;
-        for (int i = 0; i < count; i++) {
-            int index = order[i];
-            long a = baseAddress + (long) index * triStride;
+        int stride2 = stride * 2;
+        for (int idx = 0; idx < count; idx++) {
             long b = a + stride;
-            long c = b + stride;
+            long c = a + stride2;
             float x0 = MemoryUtil.memGetFloat(a);
             float y0 = MemoryUtil.memGetFloat(a + 4);
             float z0 = MemoryUtil.memGetFloat(a + 8);
@@ -88,7 +88,12 @@ public final class TriangleOrder implements VertexSorting {
             float z2 = MemoryUtil.memGetFloat(c + 8);
             int depth = TriangleCenter.depthBits(x0, y0, z0, x1, y1, z1, x2, y2, z2);
             if (depth >= 0x7f800000) return false;
-            keys[i] = ((long) ~depth << 32) | index;
+            depths[idx] = ~depth;
+            a += triStride;
+        }
+        for (int i = 0; i < count; i++) {
+            int index = order[i];
+            keys[i] = ((long) depths[index] << 32) | index;
         }
         sortKeys(count);
         long dst = MemoryUtil.memAddress(buffer, indexOffset);
@@ -139,6 +144,9 @@ public final class TriangleOrder implements VertexSorting {
             order = new int[count];
             keys = new long[count];
             for (int i = 0; i < count; i++) order[i] = i;
+        }
+        if (depths.length < count) {
+            depths = new int[count];
         }
     }
 

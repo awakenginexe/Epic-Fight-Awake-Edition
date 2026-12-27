@@ -37,6 +37,12 @@
     "dev/awake/epicfight/mixin/client/SamplerLocationMixin": {
       "samplerNames": "f_173329_:Ljava/util/List;",
       "samplerLocations": "f_173330_:Ljava/util/List;"
+    },
+    "dev/awake/epicfight/mixin/client/LivingEntityRendererLayersAccessor": {
+      "layers": "f_115291_:Ljava/util/List;"
+    },
+    "dev/awake/epicfight/mixin/client/PoseStackDepthAccessor": {
+      "poseStack": "f_85834_:Ljava/util/Deque;"
     }
   },
   "data": {
@@ -78,6 +84,12 @@
       "dev/awake/epicfight/mixin/client/SamplerLocationMixin": {
         "samplerNames": "f_173329_:Ljava/util/List;",
         "samplerLocations": "f_173330_:Ljava/util/List;"
+      },
+      "dev/awake/epicfight/mixin/client/LivingEntityRendererLayersAccessor": {
+        "layers": "f_115291_:Ljava/util/List;"
+      },
+      "dev/awake/epicfight/mixin/client/PoseStackDepthAccessor": {
+        "poseStack": "f_85834_:Ljava/util/Deque;"
       }
     }
   }

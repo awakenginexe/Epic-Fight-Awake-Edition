@@ -63,4 +63,4 @@ jobs:
           if [[ "$GITHUB_REF_NAME" == *-* ]]; then args+=(--prerelease); fi
           gh release create "$GITHUB_REF_NAME" dist/*.jar dist/SHA256SUMS \
             --repo "$GITHUB_REPOSITORY" --verify-tag --title "Epic Fight: Awake Edition $GITHUB_REF_NAME" \
-            --notes "Requires Minecraft 1.20.1, Forge 47.4.x and Epic Fight 20.14.17." "${args[@]}"
+            --notes "Requires Minecraft 1.20.1, Forge 47.4.x and Epic Fight 20.15.5." "${args[@]}"

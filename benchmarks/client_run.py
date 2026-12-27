@@ -526,7 +526,7 @@ def main():
     p.add_argument('--pack', type=Path)
     p.add_argument('--musicbox-cache', type=Path, help='Reuse verified Sagi Music Box runtime files from a previous disposable instance/musicbox')
     p.add_argument('--probe', type=Path, default=ROOT / 'benchmarks/harness/build/libs/awake-benchmark-probe.jar')
-    p.add_argument('--official', type=Path, default=ROOT / '.local/epic-fight-20.14.17-mc1.20.1-forge.jar')
+    p.add_argument('--official', type=Path, default=ROOT / '.local/epic-fight-20.15.5-mc1.20.1-forge.jar')
     p.add_argument('--awake', type=Path, default=ROOT / 'build/libs/epicfight_awake-0.1.0-alpha.jar')
     p.add_argument('--optimizer', type=Path)
     p.add_argument('--candidate', type=Path, help='Awake 0.2 JAR for variant E')

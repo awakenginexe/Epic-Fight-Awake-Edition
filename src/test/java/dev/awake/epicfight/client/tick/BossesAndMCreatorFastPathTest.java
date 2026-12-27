@@ -140,6 +140,8 @@ class BossesAndMCreatorFastPathTest {
                 Map.entry("traveloptics", "6.3.0-1.20.1"),
                 Map.entry("curios", "5.14.1+1.20.1"),
                 Map.entry("icarus", "2.14.1"),
+                Map.entry("kaleidoscope_tavern", "1.2.0-forge+mc1.20.1"),
+                Map.entry("sophisticatedbackpacks", "3.26.19.2239"),
                 Map.entry("bossesunleashed", "1.0.4"),
                 Map.entry("theinkarena", "1.3.1"),
                 Map.entry("mofus_better_end_", "1.0.0"),
@@ -152,6 +154,8 @@ class BossesAndMCreatorFastPathTest {
         assertTrue(CuriosIcarusFastPath.isCuriosVersionCompatible());
         assertTrue(CuriosIcarusFastPath.isIcarusVersionCompatible());
         assertTrue(CuriosIcarusFastPath.isTravelOpticsVersionCompatible());
+        assertTrue(CuriosIcarusFastPath.isKaleidoscopeTavernVersionCompatible());
+        assertTrue(SophisticatedBackpacksFastPath.isVersionCompatible());
         assertTrue(BossesUnleashedFastPath.isVersionCompatible());
         assertTrue(MCreatorTickFastPath.isInkArenaCompatible());
         assertTrue(MCreatorTickFastPath.isMofuCompatible());
@@ -162,6 +166,17 @@ class BossesAndMCreatorFastPathTest {
         assertFalse(TickGuards.versionMatches("3.8.20+1.20.1-forge", "3.8.2"));
         assertFalse(TickGuards.versionMatches("1.0.40", "1.0.4"));
         assertFalse(TickGuards.versionMatches(null, "1.0.4"));
+
+        // Cached version helpers still honor dynamic test overrides.
+        TickGuards.setModVersionsForTest(Map.of(
+                "accessories", "9.9.9",
+                "kaleidoscope_tavern", "9.9.9",
+                "sophisticatedbackpacks", "9.9.9",
+                "theinkarena", "9.9.9"));
+        assertFalse(AccessoriesFastPath.isVersionCompatible());
+        assertFalse(CuriosIcarusFastPath.isKaleidoscopeTavernVersionCompatible());
+        assertFalse(SophisticatedBackpacksFastPath.isVersionCompatible());
+        assertFalse(MCreatorTickFastPath.isInkArenaCompatible());
     }
 
     @Test
@@ -194,6 +209,7 @@ class BossesAndMCreatorFastPathTest {
         List<String> classes = List.of(
                 "dev.awake.epicfight.client.tick.AccessoriesFastPath",
                 "dev.awake.epicfight.client.tick.CuriosIcarusFastPath",
+                "dev.awake.epicfight.client.tick.SophisticatedBackpacksFastPath",
                 "dev.awake.epicfight.client.tick.ApoliClientFastPath",
                 "dev.awake.epicfight.client.tick.BossesUnleashedFastPath",
                 "dev.awake.epicfight.client.tick.MCreatorTickFastPath",
